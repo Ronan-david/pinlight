@@ -1,5 +1,5 @@
-// Clic sur l'icône de l'extension : injecte le script dans l'onglet courant.
-// Le script bascule lui-même entre activé / désactivé s'il est déjà présent.
+// Clicking the extension icon injects the script into the current tab.
+// The script toggles itself if it is already present.
 chrome.action.onClicked.addListener(async (tab) => {
   if (!tab.id) return;
   try {
@@ -8,28 +8,28 @@ chrome.action.onClicked.addListener(async (tab) => {
       files: ["content.js"],
     });
   } catch (err) {
-    // Pages interdites aux extensions (chrome://, Chrome Web Store, etc.)
-    console.warn("Surligneur : injection impossible sur cette page.", err);
+    // Pages where extensions are not allowed (chrome://, Chrome Web Store, etc.).
+    console.warn("Pinlight: unable to inject on this page.", err);
   }
 });
 
-chrome.runtime.onMessage.addListener((message, sender, repondre) => {
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!sender.tab?.id) return;
 
-  // Le script de page signale son état : on l'affiche en badge sur l'icône.
-  if (message?.type === "surligneur-etat") {
+  // The page script reports its state, which is shown as a badge on the icon.
+  if (message?.type === "pinlight-state") {
     const tabId = sender.tab.id;
-    chrome.action.setBadgeText({ tabId, text: message.actif ? "ON" : "" });
+    chrome.action.setBadgeText({ tabId, text: message.active ? "ON" : "" });
     chrome.action.setBadgeBackgroundColor({ tabId, color: "#e6194b" });
     return;
   }
 
-  // Bouton « Capture » : image PNG de la zone visible de l'onglet.
-  if (message?.type === "surligneur-capture") {
+  // The "Capture" button requests a PNG image of the visible tab area.
+  if (message?.type === "pinlight-capture") {
     chrome.tabs
       .captureVisibleTab(sender.tab.windowId, { format: "png" })
-      .then((url) => repondre({ url }))
-      .catch((err) => repondre({ erreur: String(err?.message || err) }));
-    return true; // réponse asynchrone
+      .then((url) => respond({ url }))
+      .catch((err) => respond({ error: String(err?.message || err) }));
+    return true; // Asynchronous response.
   }
 });

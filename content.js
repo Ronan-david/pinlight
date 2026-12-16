@@ -1,419 +1,418 @@
 (() => {
-  // Déjà injecté dans cette page : on bascule simplement l'état.
-  if (window.__surligneurElements) {
-    window.__surligneurElements.basculer();
+  // Already injected on this page: simply toggle its state.
+  if (window.__pinlightElements) {
+    window.__pinlightElements.toggle();
     return;
   }
 
-  // ---------------------------------------------------------------- Réglages
+  // ---------------------------------------------------------------- Settings
 
-  // Couleurs bien distinctes ; au-delà, des teintes sont générées automatiquement.
+  // Distinct colors; additional hues are generated automatically.
   const PALETTE = [
     "#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",
     "#008080", "#f032e6", "#9a6324", "#800000", "#000075",
     "#808000", "#469990",
   ];
-  const MAX_GROUPE = 300; // nombre maximal d'éléments surlignés pour une même classe
-  const ESSAIS_MAX = 15; // secondes d'attente d'un élément introuvable avant abandon
-  const CLE_REGLAGES = "surligneur:reglages";
-  const CLE_CHOIX = "surligneur:choix:" + location.origin + location.pathname;
-  const REGLAGES_DEFAUT = {
-    navigation: false, // navigation normale : ni survol ni clic interceptés
-    masque: false, // choix masqués
-    memeClasse: false, // un clic surligne tous les éléments de même classe
-    etiquettes: true, // étiquettes visibles
-    contenu: "classe", // "classe" ou "complet" (balise + id + classe)
-    dimensions: false, // dimensions en px dans l'étiquette
-    epaisseur: 2, // épaisseur de la ligne (px)
-    opacite: 18, // opacité du fond coloré (%)
-    reduit: false, // menu réduit à son icône
-    theme: "verre", // style du menu : "verre", "console" ou "brut"
-    position: "bas", // emplacement du menu : "haut", "bas", "gauche" ou "droite"
+  const MAX_GROUP = 300; // Maximum highlighted elements for one class.
+  const MAX_RETRIES = 15; // Seconds to wait for a missing element before giving up.
+  const SETTINGS_KEY = "pinlight:settings";
+  const SELECTIONS_KEY = "pinlight:selections:" + location.origin + location.pathname;
+  const DEFAULT_SETTINGS = {
+    navigation: false, // Normal page navigation: hover and clicks are not intercepted.
+    hidden: false, // Selections are hidden.
+    sameClass: false, // One click highlights every element with the same class.
+    labels: true, // Labels are visible.
+    content: "class", // "class" or "full" (tag + id + class).
+    dimensions: false, // Show dimensions in pixels in the label.
+    thickness: 2, // Outline thickness in pixels.
+    opacity: 18, // Colored background opacity, in percent.
+    collapsed: false, // Collapse the menu to its icon.
+    theme: "glass", // Menu style: "glass", "console", or "brutalist".
+    position: "bottom", // Menu position: "top", "bottom", "left", or "right".
   };
 
-  // -------------------------------------------------------------------- État
+  // -------------------------------------------------------------------- State
 
-  let actif = false;
-  let session = 0; // évite qu'un chargement tardif s'applique après désactivation
-  let reglages = { ...REGLAGES_DEFAUT };
-  // Un choix : { mode: "element" | "classe", selecteur, couleur, elements, cadres, essais }
-  let choix = [];
-  let indexCouleur = 0;
+  let active = false;
+  let session = 0; // Prevents a late load from applying after deactivation.
+  let settings = { ...DEFAULT_SETTINGS };
+  // A selection: { mode: "element" | "class", selector, color, elements, frames, tries }.
+  let selections = [];
+  let colorIndex = 0;
 
-  let hote = null;
-  let racine = null;
-  let zoneCadres = null;
+  let host = null;
+  let root = null;
+  let frameArea = null;
   let menu = null;
-  let cadreSurvol = null;
-  let feuilleTheme = null;
-  let themeApplique = null;
-  let enCapture = false;
-  let orientation = null; // "h" (barre en haut / bas) ou "v" (panneau à droite / gauche)
-  let ouverts = { liste: false, reglages: false }; // sections dépliées du menu
+  let hoverFrame = null;
+  let themeSheet = null;
+  let appliedTheme = null;
+  let capturing = false;
+  let orientation = null; // "h" (top/bottom bar) or "v" (left/right panel).
+  let opened = { list: false, settings: false }; // Expanded menu sections.
   const ui = {};
 
-  let survolBase = null; // élément réellement sous la souris
-  let cible = null; // élément visé (peut être un parent / enfant de survolBase)
-  let pile = []; // chemin parcouru avec la flèche haut, pour redescendre
+  let hoverBase = null; // Element actually under the pointer.
+  let target = null; // Target element (may be an ancestor or descendant of hoverBase).
+  let stack = []; // Path followed with the Up arrow, for navigating back down.
 
-  let idAnimation = null;
-  let idRafraichir = null;
-  let idSauvegarde = null;
-  let idStatut = null;
+  let animationId = null;
+  let refreshId = null;
+  let saveId = null;
+  let statusId = null;
 
-  // ------------------------------------------------------------- Utilitaires
+  // ------------------------------------------------------------- Utilities
 
-  const couleurDe = (i) =>
+  const colorOf = (i) =>
     i < PALETTE.length
       ? PALETTE[i]
       : `hsl(${Math.round((i * 137.508) % 360)}, 75%, 40%)`;
 
-  const classesDe = (el) =>
+  const classesOf = (el) =>
     (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean);
 
-  // Sélecteur CSS des classes de l'élément (".a.b"), ou "" s'il n'en a pas.
-  function selecteurClasses(el) {
-    const classes = classesDe(el);
+  // CSS selector for an element's classes (".a.b"), or "" if it has none.
+  function classSelector(el) {
+    const classes = classesOf(el);
     return classes.length ? "." + classes.map((c) => CSS.escape(c)).join(".") : "";
   }
 
-  // Sélecteur CSS désignant un élément précis (sert à le retrouver après rechargement).
-  function selecteurUnique(el) {
-    const parties = [];
+  // CSS selector identifying one element (used to find it again after reload).
+  function uniqueSelector(el) {
+    const parts = [];
     let n = el;
     while (n && n !== document.documentElement) {
       if (n.id) {
-        const parId = "#" + CSS.escape(n.id);
-        if (document.querySelectorAll(parId).length === 1) {
-          parties.unshift(parId);
-          return parties.join(" > ");
+        const byId = "#" + CSS.escape(n.id);
+        if (document.querySelectorAll(byId).length === 1) {
+          parts.unshift(byId);
+          return parts.join(" > ");
         }
       }
-      let partie = CSS.escape(n.localName);
+      let part = CSS.escape(n.localName);
       const parent = n.parentElement;
       if (parent) {
-        const freres = [...parent.children].filter((c) => c.localName === n.localName);
-        if (freres.length > 1) partie += `:nth-of-type(${freres.indexOf(n) + 1})`;
+        const siblings = [...parent.children].filter((c) => c.localName === n.localName);
+        if (siblings.length > 1) part += `:nth-of-type(${siblings.indexOf(n) + 1})`;
       }
-      parties.unshift(partie);
+      parts.unshift(part);
       n = parent;
     }
-    return parties.join(" > ");
+    return parts.join(" > ");
   }
 
-  // Texte de l'étiquette selon les réglages.
-  function libelle(el, rect) {
-    const classes = classesDe(el);
+  // Label text based on the current settings.
+  function labelText(el, rect) {
+    const classes = classesOf(el);
     const cl = classes.length ? "." + classes.join(".") : "";
     const id = el.id ? "#" + el.id : "";
-    let texte =
-      reglages.contenu === "complet"
+    let text =
+      settings.content === "full"
         ? el.localName + id + cl
         : cl || `<${el.localName}${id}>`;
-    if (reglages.dimensions) {
-      texte += `  ${Math.round(rect.width)}×${Math.round(rect.height)}`;
+    if (settings.dimensions) {
+      text += `  ${Math.round(rect.width)}×${Math.round(rect.height)}`;
     }
-    return texte;
+    return text;
   }
 
-  const cibleValide = (el) =>
-    el instanceof Element && el !== hote && el !== document.documentElement;
+  const isValidTarget = (el) =>
+    el instanceof Element && el !== host && el !== document.documentElement;
 
-  function estSaisie(el) {
+  function isInput(el) {
     return (
       el instanceof Element &&
       (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
     );
   }
 
-  // Petit constructeur d'éléments pour le menu.
-  function h(balise, attributs = {}, ...enfants) {
-    const n = document.createElement(balise);
-    for (const [cle, valeur] of Object.entries(attributs)) {
-      if (cle === "class") n.className = valeur;
-      else if (cle === "text") n.textContent = valeur;
-      else if (cle === "on") {
-        for (const [evt, fn] of Object.entries(valeur)) n.addEventListener(evt, fn);
-      } else n.setAttribute(cle, valeur);
+  // Small element factory for the menu.
+  function h(tag, attrs = {}, ...children) {
+    const n = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "class") n.className = value;
+      else if (key === "text") n.textContent = value;
+      else if (key === "on") {
+        for (const [evt, fn] of Object.entries(value)) n.addEventListener(evt, fn);
+      } else n.setAttribute(key, value);
     }
-    n.append(...enfants);
+    n.append(...children);
     return n;
   }
 
-  // ------------------------------------------------------------------ Cadres
+  // --------------------------------------------------------------- Overlays
 
-  function creerCadre() {
-    const etiquette = h("div", { class: "etiquette" });
-    const cadre = h("div", { class: "cadre" }, etiquette);
-    zoneCadres.appendChild(cadre);
-    return { cadre, etiquette };
+  function createFrame() {
+    const label = h("div", { class: "label" });
+    const frame = h("div", { class: "frame" }, label);
+    frameArea.appendChild(frame);
+    return { frame, label };
   }
 
-  function positionner(c, el, couleur, epingle) {
+  function placeFrame(c, el, color, pinned) {
     const r = el.getBoundingClientRect();
-    const horsEcran =
+    const offscreen =
       r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth;
-    if ((r.width === 0 && r.height === 0) || horsEcran) {
-      c.cadre.style.display = "none";
+    if ((r.width === 0 && r.height === 0) || offscreen) {
+      c.frame.style.display = "none";
       return;
     }
-    const e = reglages.epaisseur;
-    const fond = epingle ? reglages.opacite : reglages.opacite / 2;
-    Object.assign(c.cadre.style, {
+    const e = settings.thickness;
+    const bg = pinned ? settings.opacity : settings.opacity / 2;
+    Object.assign(c.frame.style, {
       display: "block",
       top: r.top + "px",
       left: r.left + "px",
       width: r.width + "px",
       height: r.height + "px",
       borderWidth: e + "px",
-      borderColor: couleur,
-      borderStyle: epingle ? "solid" : "dashed",
-      backgroundColor: `color-mix(in srgb, ${couleur} ${fond}%, transparent)`,
+      borderColor: color,
+      borderStyle: pinned ? "solid" : "dashed",
+      backgroundColor: `color-mix(in srgb, ${color} ${bg}%, transparent)`,
     });
-    if (!reglages.etiquettes) {
-      c.etiquette.style.display = "none";
+    if (!settings.labels) {
+      c.label.style.display = "none";
       return;
     }
-    // Étiquette à gauche, posée sur la ligne du haut ; à l'intérieur du cadre
-    // si l'élément touche le haut de la fenêtre.
-    const dessus = r.top >= 20;
-    Object.assign(c.etiquette.style, {
+    // Place the label on the top-left edge, inside the overlay if the element
+    // touches the top of the viewport.
+    const above = r.top >= 20;
+    Object.assign(c.label.style, {
       display: "block",
       left: -e + "px",
-      bottom: dessus ? "100%" : "",
-      top: dessus ? "" : -e + "px",
-      backgroundColor: couleur,
+      bottom: above ? "100%" : "",
+      top: above ? "" : -e + "px",
+      backgroundColor: color,
     });
-    c.etiquette.textContent = libelle(el, r);
+    c.label.textContent = labelText(el, r);
   }
 
-  // Recalcule les positions à chaque image : suit le défilement, le
-  // redimensionnement et les changements de mise en page.
-  function boucle() {
-    for (const c of choix) {
-      const couleur = couleurDe(c.couleur);
-      c.cadres.forEach((cadre, i) => {
+  // Recalculate positions every frame to follow scrolling, resizing, and layout changes.
+  function loop() {
+    for (const c of selections) {
+      const color = colorOf(c.color);
+      c.frames.forEach((frame, i) => {
         const el = c.elements[i];
-        if (reglages.masque || !el || !el.isConnected) cadre.cadre.style.display = "none";
-        else positionner(cadre, el, couleur, true);
+        if (settings.hidden || !el || !el.isConnected) frame.frame.style.display = "none";
+        else placeFrame(frame, el, color, true);
       });
     }
-    const survolVisible =
-      !enCapture && !reglages.navigation && cible && cible.isConnected && !choixContenant(cible);
-    if (survolVisible) positionner(cadreSurvol, cible, couleurDe(indexCouleur), false);
-    else cadreSurvol.cadre.style.display = "none";
-    idAnimation = requestAnimationFrame(boucle);
+    const hoverVisible =
+      !capturing && !settings.navigation && target && target.isConnected && !selectionContaining(target);
+    if (hoverVisible) placeFrame(hoverFrame, target, colorOf(colorIndex), false);
+    else hoverFrame.frame.style.display = "none";
+    animationId = requestAnimationFrame(loop);
   }
 
-  // ------------------------------------------------------------------- Choix
+  // --------------------------------------------------------------- Selections
 
-  function choixContenant(el) {
+  function selectionContaining(el) {
     return (
-      choix.find((c) => c.mode === "element" && c.elements[0] === el) ||
-      choix.find((c) => c.elements.includes(el))
+      selections.find((c) => c.mode === "element" && c.elements[0] === el) ||
+      selections.find((c) => c.elements.includes(el))
     );
   }
 
-  function resoudre(c) {
+  function resolve(c) {
     try {
-      if (c.mode === "classe") {
-        return [...document.querySelectorAll(c.selecteur)]
-          .filter(cibleValide)
-          .slice(0, MAX_GROUPE);
+      if (c.mode === "class") {
+        return [...document.querySelectorAll(c.selector)]
+          .filter(isValidTarget)
+          .slice(0, MAX_GROUP);
       }
-      const el = document.querySelector(c.selecteur);
+      const el = document.querySelector(c.selector);
       return el ? [el] : [];
     } catch (_) {
       return [];
     }
   }
 
-  function ajusterCadres(c) {
-    while (c.cadres.length < c.elements.length) c.cadres.push(creerCadre());
-    while (c.cadres.length > c.elements.length) c.cadres.pop().cadre.remove();
+  function adjustFrames(c) {
+    while (c.frames.length < c.elements.length) c.frames.push(createFrame());
+    while (c.frames.length > c.elements.length) c.frames.pop().frame.remove();
   }
 
-  function supprimerCadres(c) {
-    c.cadres.forEach((cadre) => cadre.cadre.remove());
-    c.cadres = [];
+  function removeFrames(c) {
+    c.frames.forEach((frame) => frame.frame.remove());
+    c.frames = [];
   }
 
-  // Toutes les secondes : retrouve les éléments recréés par la page, met à
-  // jour les groupes « même classe » et abandonne les éléments disparus.
-  function rafraichir() {
+  // Every second, find elements recreated by the page, update same-class groups,
+  // and discard elements that have disappeared.
+  function refresh() {
     let change = false;
-    choix = choix.filter((c) => {
+    selections = selections.filter((c) => {
       if (c.mode === "element" && c.elements[0] && c.elements[0].isConnected) return true;
-      const avant = c.elements.length;
-      c.elements = resoudre(c);
-      if (c.elements.length) c.essais = 0;
-      else if (c.mode === "element" && ++c.essais > ESSAIS_MAX) {
-        supprimerCadres(c);
+      const before = c.elements.length;
+      c.elements = resolve(c);
+      if (c.elements.length) c.tries = 0;
+      else if (c.mode === "element" && ++c.tries > MAX_RETRIES) {
+        removeFrames(c);
         change = true;
         return false;
       }
-      if (c.elements.length !== avant) change = true;
-      ajusterCadres(c);
+      if (c.elements.length !== before) change = true;
+      adjustFrames(c);
       return true;
     });
-    if (change) apresChangement();
+    if (change) afterChange();
   }
 
-  function ajouterChoix(el, parClasse) {
-    const selClasses = selecteurClasses(el);
-    const mode = parClasse && selClasses ? "classe" : "element";
-    const selElement = selecteurUnique(el);
+  function addSelection(el, byClass) {
+    const classSelCurrent = classSelector(el);
+    const mode = byClass && classSelCurrent ? "class" : "element";
+    const elementSelector = uniqueSelector(el);
     const c = {
       mode,
-      selecteur: mode === "classe" ? selClasses : selElement,
-      selElement, // l'élément cliqué, pour revenir à lui seul
-      selClasse: selClasses, // ses classes, pour l'étendre à ses semblables
-      origine: el,
-      couleur: indexCouleur++,
+      selector: mode === "class" ? classSelCurrent : elementSelector,
+      elementSelector, // The clicked element, for returning to this element only.
+      classSel: classSelCurrent, // Its classes, for expanding the selection to matches.
+      origin: el,
+      color: colorIndex++,
       elements: [],
-      cadres: [],
-      essais: 0,
+      frames: [],
+      tries: 0,
     };
-    c.elements = mode === "classe" ? resoudre(c) : [el];
-    ajusterCadres(c);
-    choix.push(c);
-    reglages.masque = false; // un nouveau choix doit être visible
-    apresChangement();
+    c.elements = mode === "class" ? resolve(c) : [el];
+    adjustFrames(c);
+    selections.push(c);
+    settings.hidden = false; // A new selection should be visible.
+    afterChange();
   }
 
-  // Réglage « Même classe » activé : les choix déjà faits s'étendent à tous les
-  // éléments de même classe. Désactivé : chacun revient à l'élément cliqué.
-  function convertirChoix(parClasse) {
-    let modifies = 0;
-    for (const c of choix) {
-      if (parClasse && c.mode === "element") {
+  // When "Same class" is enabled, existing selections expand to all elements
+  // with the same class. When disabled, each returns to the clicked element.
+  function convertSelections(byClass) {
+    let modified = 0;
+    for (const c of selections) {
+      if (byClass && c.mode === "element") {
         const el = c.elements[0];
-        if (el) c.origine = el;
-        const sel = c.selClasse || (el ? selecteurClasses(el) : "");
-        if (!sel) continue; // élément sans classe : il reste seul
-        c.selClasse = sel;
-        c.mode = "classe";
-        c.selecteur = sel;
-        c.elements = resoudre(c);
-      } else if (!parClasse && c.mode === "classe" && c.selElement) {
+        if (el) c.origin = el;
+        const sel = c.classSel || (el ? classSelector(el) : "");
+        if (!sel) continue; // Elements without a class remain selected individually.
+        c.classSel = sel;
+        c.mode = "class";
+        c.selector = sel;
+        c.elements = resolve(c);
+      } else if (!byClass && c.mode === "class" && c.elementSelector) {
         c.mode = "element";
-        c.selecteur = c.selElement;
-        c.elements = c.origine && c.origine.isConnected ? [c.origine] : resoudre(c);
+        c.selector = c.elementSelector;
+        c.elements = c.origin && c.origin.isConnected ? [c.origin] : resolve(c);
       } else continue;
-      c.essais = 0;
-      ajusterCadres(c);
-      modifies++;
+      c.tries = 0;
+      adjustFrames(c);
+      modified++;
     }
-    return modifies;
+    return modified;
   }
 
-  function retirerChoix(c) {
-    supprimerCadres(c);
-    choix = choix.filter((x) => x !== c);
-    if (!choix.length) indexCouleur = 0;
-    apresChangement();
+  function removeSelection(c) {
+    removeFrames(c);
+    selections = selections.filter((x) => x !== c);
+    if (!selections.length) colorIndex = 0;
+    afterChange();
   }
 
-  function annulerDernier() {
-    const c = choix[choix.length - 1];
+  function undoLast() {
+    const c = selections[selections.length - 1];
     if (!c) return;
-    if (c.couleur === indexCouleur - 1) indexCouleur--; // la couleur redevient disponible
-    // Plus rien à annuler après celui-ci : les trois modes sont coupés eux aussi.
-    if (choix.length === 1) reglages.navigation = reglages.masque = reglages.memeClasse = false;
-    retirerChoix(c);
+    if (c.color === colorIndex - 1) colorIndex--; // Make the color available again.
+    // Nothing remains to undo, so disable all three modes as well.
+    if (selections.length === 1) settings.navigation = settings.hidden = settings.sameClass = false;
+    removeSelection(c);
   }
 
-  function toutAnnuler() {
-    choix.forEach(supprimerCadres);
-    choix = [];
-    indexCouleur = 0;
-    // Remise à zéro complète : les trois modes sont coupés eux aussi.
-    reglages.navigation = reglages.masque = reglages.memeClasse = false;
-    apresChangement();
+  function clearAll() {
+    selections.forEach(removeFrames);
+    selections = [];
+    colorIndex = 0;
+    // Full reset: disable all three modes as well.
+    settings.navigation = settings.hidden = settings.sameClass = false;
+    afterChange();
   }
 
-  // Clic (ou Entrée) sur un élément : l'épingle, ou le libère s'il l'était déjà.
-  function basculerElement(el, parClasse) {
-    const existant = choixContenant(el);
-    if (existant) retirerChoix(existant);
-    else ajouterChoix(el, parClasse);
+  // Click (or Enter) on an element to pin it, or unpin it if already selected.
+  function toggleElement(el, byClass) {
+    const existing = selectionContaining(el);
+    if (existing) removeSelection(existing);
+    else addSelection(el, byClass);
   }
 
-  function nomChoix(c) {
-    if (c.mode === "classe") return `${c.selecteur}  ×${c.elements.length}`;
+  function selectionName(c) {
+    if (c.mode === "class") return `${c.selector}  ×${c.elements.length}`;
     const el = c.elements[0];
-    if (!el) return c.selecteur;
-    return selecteurClasses(el) || `<${el.localName}${el.id ? "#" + el.id : ""}>`;
+    if (!el) return c.selector;
+    return classSelector(el) || `<${el.localName}${el.id ? "#" + el.id : ""}>`;
   }
 
-  // ------------------------------------------------------------ Persistance
+  // ------------------------------------------------------------ Persistence
 
-  function ecrire() {
-    clearTimeout(idSauvegarde);
-    idSauvegarde = null;
+  function write() {
+    clearTimeout(saveId);
+    saveId = null;
     try {
-      const donnees = { [CLE_REGLAGES]: reglages };
-      if (choix.length) {
-        donnees[CLE_CHOIX] = {
-          indexCouleur,
-          choix: choix.map(({ mode, selecteur, couleur, selElement, selClasse }) => ({
-            mode, selecteur, couleur, selElement, selClasse,
+      const data = { [SETTINGS_KEY]: settings };
+      if (selections.length) {
+        data[SELECTIONS_KEY] = {
+          colorIndex,
+          selections: selections.map(({ mode, selector, color, elementSelector, classSel }) => ({
+            mode, selector, color, elementSelector, classSel,
           })),
         };
-        chrome.storage.local.set(donnees).catch(() => {});
+        chrome.storage.local.set(data).catch(() => {});
       } else {
-        chrome.storage.local.set(donnees).catch(() => {});
-        chrome.storage.local.remove(CLE_CHOIX).catch(() => {});
+        chrome.storage.local.set(data).catch(() => {});
+        chrome.storage.local.remove(SELECTIONS_KEY).catch(() => {});
       }
     } catch (_) {
-      /* extension rechargée : stockage indisponible */
+      /* Extension reloaded: storage unavailable. */
     }
   }
 
-  function sauvegarder() {
-    clearTimeout(idSauvegarde);
-    idSauvegarde = setTimeout(ecrire, 200);
+  function save() {
+    clearTimeout(saveId);
+    saveId = setTimeout(write, 200);
   }
 
-  async function charger(maSession) {
-    let donnees = {};
+  async function load(mySession) {
+    let data = {};
     try {
-      donnees = await chrome.storage.local.get([CLE_REGLAGES, CLE_CHOIX]);
+      data = await chrome.storage.local.get([SETTINGS_KEY, SELECTIONS_KEY]);
     } catch (_) {
-      /* stockage indisponible : réglages par défaut */
+      /* Storage unavailable: use default settings. */
     }
-    if (!actif || maSession !== session) return;
-    reglages = { ...REGLAGES_DEFAUT, ...(donnees[CLE_REGLAGES] || {}) };
-    const memo = donnees[CLE_CHOIX];
-    if (memo && Array.isArray(memo.choix) && !choix.length) {
-      choix = memo.choix
-        .filter((c) => c && typeof c.selecteur === "string")
+    if (!active || mySession !== session) return;
+    settings = { ...DEFAULT_SETTINGS, ...(data[SETTINGS_KEY] || {}) };
+    const saved = data[SELECTIONS_KEY];
+    if (saved && Array.isArray(saved.selections) && !selections.length) {
+      selections = saved.selections
+        .filter((c) => c && typeof c.selector === "string")
         .map((c) => ({
-          mode: c.mode === "classe" ? "classe" : "element",
-          selecteur: c.selecteur,
-          selElement: typeof c.selElement === "string" ? c.selElement : c.mode === "classe" ? "" : c.selecteur,
-          selClasse: typeof c.selClasse === "string" ? c.selClasse : c.mode === "classe" ? c.selecteur : "",
-          origine: null,
-          couleur: Number(c.couleur) || 0,
+          mode: c.mode === "class" ? "class" : "element",
+          selector: c.selector,
+          elementSelector: typeof c.elementSelector === "string" ? c.elementSelector : c.mode === "class" ? "" : c.selector,
+          classSel: typeof c.classSel === "string" ? c.classSel : c.mode === "class" ? c.selector : "",
+          origin: null,
+          color: Number(c.color) || 0,
           elements: [],
-          cadres: [],
-          essais: 0,
+          frames: [],
+          tries: 0,
         }));
-      indexCouleur = Number(memo.indexCouleur) || choix.length;
-      rafraichir();
+      colorIndex = Number(saved.colorIndex) || selections.length;
+      refresh();
     }
-    majMenu();
+    updateMenu();
   }
 
   // -------------------------------------------------------------------- Menu
 
-  // Structure commune : cadres de surbrillance, disposition du menu selon son
-  // emplacement. L'habillage (couleurs, matières) vient du thème.
-  const CSS_OUTIL = `
+  // Shared structure: highlight overlays and menu layout by position.
+  // The theme provides the menu's colors and materials.
+  const TOOL_CSS = `
     :host { all: initial; }
-    .cadres { position: fixed; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
-    .cadre { position: fixed; box-sizing: border-box; pointer-events: none; border-style: solid; display: none; }
-    .etiquette {
+    .frames { position: fixed; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+    .frame { position: fixed; box-sizing: border-box; pointer-events: none; border-style: solid; display: none; }
+    .label {
       position: absolute; padding: 1px 6px; border-radius: 2px; color: #fff;
       font: 600 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       white-space: pre; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
@@ -421,34 +420,34 @@
 
     .menu { position: fixed; pointer-events: auto; }
     .menu, .menu *, .toast { box-sizing: border-box; }
-    /* Emplacement : centré sur le bord choisi, jamais sur toute la largeur. */
-    .menu[data-pos="bas"], .menu[data-pos="haut"] {
+    /* Center on the chosen edge without spanning the full width. */
+    .menu[data-pos="bottom"], .menu[data-pos="top"] {
       left: 16px; right: 16px; margin-inline: auto; width: fit-content; max-width: calc(100vw - 32px);
     }
-    .menu[data-pos="bas"] { bottom: 16px; }
-    .menu[data-pos="haut"] { top: 16px; }
-    .menu[data-pos="droite"], .menu[data-pos="gauche"] {
+    .menu[data-pos="bottom"] { bottom: 16px; }
+    .menu[data-pos="top"] { top: 16px; }
+    .menu[data-pos="right"], .menu[data-pos="left"] {
       top: 16px; bottom: 16px; margin-block: auto; height: fit-content; max-height: calc(100vh - 32px);
     }
-    .menu[data-pos="droite"] { right: 16px; }
-    .menu[data-pos="gauche"] { left: 16px; }
-    .menu.ferme .corps, .menu:not(.ferme) .icone { display: none; }
+    .menu[data-pos="right"] { right: 16px; }
+    .menu[data-pos="left"] { left: 16px; }
+    .menu.collapsed .body, .menu:not(.collapsed) .icon { display: none; }
 
     button { all: unset; box-sizing: border-box; font: inherit; color: inherit; cursor: pointer; }
     button:disabled { opacity: .4; cursor: default; }
-    .icone { position: relative; display: grid; place-items: center; width: 46px; height: 46px; }
+    .icon { position: relative; display: grid; place-items: center; width: 46px; height: 46px; }
     .badge {
       position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px;
       display: grid; place-items: center; border-radius: 999px; font: 700 11px/1 system-ui, sans-serif;
     }
     .badge:empty { display: none; }
-    .corps { position: relative; display: flex; }
-    .contenu { display: flex; min-width: 0; min-height: 0; scrollbar-width: thin; }
-    .sous, .liste { scrollbar-width: thin; }
-    .tete { display: flex; align-items: center; gap: 8px; }
-    .tete svg { flex: none; }
-    .rg { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-    .rg .long, .rg .court { flex: 1; text-align: left; }
+    .body { position: relative; display: flex; }
+    .content { display: flex; min-width: 0; min-height: 0; scrollbar-width: thin; }
+    .sub, .list { scrollbar-width: thin; }
+    .head { display: flex; align-items: center; gap: 8px; }
+    .head svg { flex: none; }
+    .item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .item .long, .item .short { flex: 1; text-align: left; }
     .sw { position: relative; flex: none; width: 30px; height: 18px; border-radius: 999px; }
     .sw::after {
       content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
@@ -456,87 +455,87 @@
     }
     .on > .sw::after { left: 14px; }
     .disc { position: relative; }
-    .sous[hidden] { display: none; }
-    .ligne, .champ { display: flex; align-items: center; gap: 8px; padding: 3px 0; min-width: 0; }
-    .champ { flex-wrap: wrap; row-gap: 4px; }
-    .champ > span:first-child { flex: 1; white-space: nowrap; }
-    .pastille { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-    button.nom {
+    .sub[hidden] { display: none; }
+    .row, .field { display: flex; align-items: center; gap: 8px; padding: 3px 0; min-width: 0; }
+    .field { flex-wrap: wrap; row-gap: 4px; }
+    .field > span:first-child { flex: 1; white-space: nowrap; }
+    .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+    button.name {
       flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre;
       font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    button.nom:hover { text-decoration: underline; }
+    button.name:hover { text-decoration: underline; }
     .seg { display: flex; flex-wrap: wrap; max-width: 100%; }
-    .vide { opacity: .6; padding: 3px 0; }
+    .empty { opacity: .6; padding: 3px 0; }
     select, input { font: inherit; }
-    /* Les curseurs rétrécissent plutôt que de pousser leur valeur à la ligne. */
+    /* Sliders shrink instead of pushing their values onto a new line. */
     input[type="range"] { flex: 1 1 56px; min-width: 48px; max-width: 100px; width: auto; }
     output { flex: none; min-width: 3.2em; text-align: right; white-space: nowrap; }
-    .aide { margin-top: 8px; padding-top: 8px; line-height: 1.7; }
-    .reduire { display: grid; place-items: center; flex: none; }
+    .help { margin-top: 8px; padding-top: 8px; line-height: 1.7; }
+    .collapse { display: grid; place-items: center; flex: none; }
     .toast {
       position: fixed; left: 16px; right: 16px; bottom: 24px; margin-inline: auto; width: fit-content;
       pointer-events: none;
     }
-    .menu[data-pos="bas"] ~ .toast { bottom: 84px; }
+    .menu[data-pos="bottom"] ~ .toast { bottom: 84px; }
     .toast:empty { display: none; }
 
-    /* À droite ou à gauche : panneau vertical, comme un menu. */
-    /* L'en-tête et le bouton « réduire » restent fixes ; seul le contenu défile. */
-    .menu[data-o="v"] .corps { flex-direction: column; width: 296px; max-height: calc(100vh - 32px); }
-    .menu[data-o="v"] .tete { flex: none; }
-    .menu[data-o="v"] .contenu { flex-direction: column; flex: 1 1 auto; overflow: hidden auto; overscroll-behavior: contain; }
-    .menu[data-o="v"] .court { display: none; }
+    /* Left or right: a vertical panel, like a menu. */
+    /* Keep the header and collapse button fixed; only the content scrolls. */
+    .menu[data-o="v"] .body { flex-direction: column; width: 296px; max-height: calc(100vh - 32px); }
+    .menu[data-o="v"] .head { flex: none; }
+    .menu[data-o="v"] .content { flex-direction: column; flex: 1 1 auto; overflow: hidden auto; overscroll-behavior: contain; }
+    .menu[data-o="v"] .short { display: none; }
     .menu[data-o="v"] .sep { display: block; flex: none; height: 1px; margin: 5px 10px; }
-    .menu[data-o="v"] .reduire { position: absolute; top: 8px; right: 8px; }
-    .menu[data-o="v"] .sous { padding: 2px 10px 6px; }
-    .menu[data-o="v"] .liste { max-height: 132px; overflow: hidden auto; }
-    .menu[data-o="v"] .fl { transition: transform .15s; }
-    .menu[data-o="v"] .ouvert > .decl .fl { transform: rotate(90deg); }
+    .menu[data-o="v"] .collapse { position: absolute; top: 8px; right: 8px; }
+    .menu[data-o="v"] .sub { padding: 2px 10px 6px; }
+    .menu[data-o="v"] .list { max-height: 132px; overflow: hidden auto; }
+    .menu[data-o="v"] .arrow { transition: transform .15s; }
+    .menu[data-o="v"] .open > .decl .arrow { transform: rotate(90deg); }
 
-    /* En haut ou en bas : barre compacte sur une ligne, détails en panneaux flottants. */
-    .menu[data-o="h"] .corps { flex-direction: row; align-items: center; }
-    .menu[data-o="h"] .contenu { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: center; }
-    .menu[data-o="h"] .long, .menu[data-o="h"] .rg > kbd, .menu[data-o="h"] .sw,
-    .menu[data-o="h"] .titre, .menu[data-o="h"] .compte, .menu[data-o="h"] .fl { display: none; }
+    /* Top or bottom: a compact single-line bar with details in floating panels. */
+    .menu[data-o="h"] .body { flex-direction: row; align-items: center; }
+    .menu[data-o="h"] .content { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: center; }
+    .menu[data-o="h"] .long, .menu[data-o="h"] .item > kbd, .menu[data-o="h"] .sw,
+    .menu[data-o="h"] .title, .menu[data-o="h"] .count, .menu[data-o="h"] .arrow { display: none; }
     .menu[data-o="h"] .sep { display: block; flex: none; width: 1px; align-self: stretch; margin: 6px 4px; }
-    .menu[data-o="h"] .sous {
+    .menu[data-o="h"] .sub {
       position: absolute; left: 50%; transform: translateX(-50%); width: 300px;
       max-height: min(60vh, 440px); overflow: hidden auto;
     }
-    .menu[data-pos="bas"] .sous { bottom: calc(100% + 14px); }
-    .menu[data-pos="haut"] .sous { top: calc(100% + 14px); }
+    .menu[data-pos="bottom"] .sub { bottom: calc(100% + 14px); }
+    .menu[data-pos="top"] .sub { top: calc(100% + 14px); }
   `;
 
-  // Habillage du menu : un jeu de règles par thème.
-  const VERRE = `
+  // Menu appearance: one set of rules per theme.
+  const GLASS = `
       background: linear-gradient(180deg, rgba(255, 255, 255, .74), rgba(255, 255, 255, .5));
       -webkit-backdrop-filter: blur(24px) saturate(190%); backdrop-filter: blur(24px) saturate(190%);
       border: 1px solid rgba(255, 255, 255, .6);
       box-shadow: 0 12px 40px rgba(0, 0, 0, .25), 0 2px 6px rgba(0, 0, 0, .08), inset 0 1px 0 rgba(255, 255, 255, .9);`;
-  const BLEU = "linear-gradient(180deg, rgba(10, 132, 255, .95), rgba(0, 105, 230, .9))";
+  const BLUE = "linear-gradient(180deg, rgba(10, 132, 255, .95), rgba(0, 105, 230, .9))";
   const THEMES = {
-    verre: {
-      nom: "Verre",
+    glass: {
+      name: "Glass",
       css: `
     .menu, .toast { color: #111217; font: 500 13px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; }
-    .icone { border-radius: 50%; ${VERRE} }
-    .corps { padding: 6px; border-radius: 20px; }
-    .menu[data-o="h"] .corps { border-radius: 26px; }
-    /* Le verre est porté par un pseudo-élément pour que les panneaux flottants gardent leur propre flou. */
-    .corps::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; ${VERRE} }
-    .tete { padding: 6px 10px 8px; }
-    .menu[data-o="h"] .tete { padding: 0 4px 0 8px; }
-    .titre { font-weight: 700; }
-    .compte { margin-left: auto; margin-right: 28px; font-size: 12px; opacity: .6; }
-    .rg { padding: 6px 10px; border-radius: 10px; }
-    .menu[data-o="h"] .rg { padding: 7px 10px; border-radius: 999px; }
-    .rg:hover:not(:disabled) { background: rgba(255, 255, 255, .55); }
-    .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quitter:hover { background: ${BLEU}; color: #fff; }
-    .menu[data-o="h"] .rg.on, .menu[data-o="h"] .ouvert > .decl { background: ${BLEU}; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 2px 8px rgba(0, 110, 255, .35); }
+    .icon { border-radius: 50%; ${GLASS} }
+    .body { padding: 6px; border-radius: 20px; }
+    .menu[data-o="h"] .body { border-radius: 26px; }
+    /* Use a pseudo-element for the glass so floating panels retain their own blur. */
+    .body::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; ${GLASS} }
+    .head { padding: 6px 10px 8px; }
+    .menu[data-o="h"] .head { padding: 0 4px 0 8px; }
+    .title { font-weight: 700; }
+    .count { margin-left: auto; margin-right: 28px; font-size: 12px; opacity: .6; }
+    .item { padding: 6px 10px; border-radius: 10px; }
+    .menu[data-o="h"] .item { padding: 7px 10px; border-radius: 999px; }
+    .item:hover:not(:disabled) { background: rgba(255, 255, 255, .55); }
+    .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quit:hover { background: ${BLUE}; color: #fff; }
+    .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { background: ${BLUE}; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 2px 8px rgba(0, 110, 255, .35); }
     button:focus-visible { outline: 2px solid rgba(10, 132, 255, .9); outline-offset: 1px; }
     kbd { font: 500 11px/1.4 -apple-system, system-ui, sans-serif; opacity: .55; }
-    .action:hover kbd, .quitter:hover kbd { opacity: .85; }
+    .action:hover kbd, .quit:hover kbd { opacity: .85; }
     .sep { background: rgba(0, 0, 0, .1); }
     .sw { background: rgba(120, 120, 128, .32); }
     .on > .sw { background: #34c759; }
@@ -544,37 +543,37 @@
     .seg { padding: 2px; border-radius: 9px; background: rgba(120, 120, 128, .16); }
     .seg button { padding: 3px 7px; border-radius: 7px; font-size: 12px; }
     .seg .on { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
-    .reduire { width: 26px; height: 26px; border-radius: 50%; }
-    .reduire:hover, .croix:hover { background: rgba(0, 0, 0, .08); }
-    .menu[data-o="h"] .sous { padding: 12px 14px; border-radius: 18px; ${VERRE} }
-    .croix { padding: 0 7px; border-radius: 6px; opacity: .6; }
+    .collapse { width: 26px; height: 26px; border-radius: 50%; }
+    .collapse:hover, .close:hover { background: rgba(0, 0, 0, .08); }
+    .menu[data-o="h"] .sub { padding: 12px 14px; border-radius: 18px; ${GLASS} }
+    .close { padding: 0 7px; border-radius: 6px; opacity: .6; }
     .badge { background: #ff3b30; color: #fff; }
-    .toast { padding: 8px 14px; border-radius: 999px; ${VERRE} }
-    .aide { border-top: 1px solid rgba(0, 0, 0, .1); }
-    .aide kbd { padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, .08); opacity: 1; }
+    .toast { padding: 8px 14px; border-radius: 999px; ${GLASS} }
+    .help { border-top: 1px solid rgba(0, 0, 0, .1); }
+    .help kbd { padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, .08); opacity: 1; }
     select { padding: 2px 6px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .15); background: rgba(255, 255, 255, .6); }
     input { accent-color: #0a84ff; }
       `,
     },
     console: {
-      nom: "Console",
+      name: "Console",
       css: `
     .menu, .toast { color: #c9d1d9; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .icone, .corps, .menu[data-o="h"] .sous, .toast {
+    .icon, .body, .menu[data-o="h"] .sub, .toast {
       background: #0d1117; border: 1px solid #30363d;
       box-shadow: inset 0 2px 0 #3fb950, 0 10px 30px rgba(0, 0, 0, .45);
     }
-    .icone { width: 40px; height: 40px; color: #3fb950; }
-    .menu[data-o="v"] .corps { width: 310px; padding: 4px 0; }
-    .tete { padding: 7px 12px; color: #3fb950; }
-    .menu[data-o="h"] .tete { padding: 0 8px 0 10px; }
-    .titre { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
-    .compte { margin-left: auto; margin-right: 26px; color: #8b949e; }
-    .rg { padding: 5px 12px; }
-    .menu[data-o="h"] .rg { padding: 8px 9px; }
-    .rg:hover:not(:disabled) { background: #161b22; color: #fff; }
-    .menu[data-o="v"] .rg:hover:not(:disabled) { box-shadow: inset 2px 0 0 #3fb950; }
-    .menu[data-o="h"] .rg.on, .menu[data-o="h"] .ouvert > .decl { color: #3fb950; background: rgba(63, 185, 80, .1); box-shadow: inset 0 2px 0 #3fb950; }
+    .icon { width: 40px; height: 40px; color: #3fb950; }
+    .menu[data-o="v"] .body { width: 310px; padding: 4px 0; }
+    .head { padding: 7px 12px; color: #3fb950; }
+    .menu[data-o="h"] .head { padding: 0 8px 0 10px; }
+    .title { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+    .count { margin-left: auto; margin-right: 26px; color: #8b949e; }
+    .item { padding: 5px 12px; }
+    .menu[data-o="h"] .item { padding: 8px 9px; }
+    .item:hover:not(:disabled) { background: #161b22; color: #fff; }
+    .menu[data-o="v"] .item:hover:not(:disabled) { box-shadow: inset 2px 0 0 #3fb950; }
+    .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { color: #3fb950; background: rgba(63, 185, 80, .1); box-shadow: inset 0 2px 0 #3fb950; }
     button:focus-visible { outline: 1px solid #58a6ff; outline-offset: -1px; }
     kbd { font: inherit; font-size: 10px; color: #8b949e; }
     kbd::before { content: "["; }
@@ -588,37 +587,37 @@
     .seg { gap: 2px; }
     .seg button { padding: 2px 5px; border: 1px solid #30363d; font-size: 11px; }
     .seg .on { position: relative; color: #3fb950; border-color: #3fb950; }
-    .reduire { width: 24px; height: 24px; color: #8b949e; }
-    .reduire:hover { color: #fff; background: #161b22; }
-    .menu[data-o="v"] .sous { padding: 2px 12px 6px; }
-    .menu[data-o="h"] .sous { padding: 10px 12px; }
-    .croix { padding: 0 7px; border: 1px solid #30363d; color: #8b949e; }
-    .croix:hover { color: #fff; }
+    .collapse { width: 24px; height: 24px; color: #8b949e; }
+    .collapse:hover { color: #fff; background: #161b22; }
+    .menu[data-o="v"] .sub { padding: 2px 12px 6px; }
+    .menu[data-o="h"] .sub { padding: 10px 12px; }
+    .close { padding: 0 7px; border: 1px solid #30363d; color: #8b949e; }
+    .close:hover { color: #fff; }
     .badge { background: #3fb950; color: #0d1117; border-radius: 2px; }
     .toast { padding: 7px 12px; color: #d29922; }
-    .aide { border-top: 1px dashed #30363d; color: #8b949e; }
+    .help { border-top: 1px dashed #30363d; color: #8b949e; }
     select { background: #161b22; color: inherit; border: 1px solid #30363d; }
     input { accent-color: #3fb950; }
       `,
     },
-    brut: {
-      nom: "Brut",
+    brutalist: {
+      name: "Brutalist",
       css: `
     .menu, .toast { color: #111; font: 700 12.5px/1.3 system-ui, "Segoe UI", Helvetica, Arial, sans-serif; }
-    .corps, .menu[data-o="h"] .sous, .toast { background: #fff8e7; border: 2.5px solid #111; border-radius: 12px; box-shadow: 6px 6px 0 #111; }
-    .icone { background: #ffd60a; border: 2.5px solid #111; border-radius: 12px; box-shadow: 4px 4px 0 #111; }
-    .menu[data-pos="bas"], .menu[data-pos="droite"] { translate: -4px -4px; }
-    .corps { padding: 8px; }
-    .menu[data-o="h"] .corps { padding: 6px 8px; }
-    .menu[data-o="h"] .contenu { gap: 4px; }
-    .tete { padding: 2px 4px 8px; }
-    .menu[data-o="h"] .tete { padding: 0 4px; }
-    .titre { padding: 4px 9px; border-radius: 6px; background: #111; color: #fff8e7; text-transform: uppercase; letter-spacing: .05em; }
-    .compte { margin-left: auto; margin-right: 30px; opacity: .7; }
-    .rg { padding: 4px 8px; border: 2px solid transparent; border-radius: 7px; }
-    .rg:hover:not(:disabled) { background: #fff; border-color: #111; box-shadow: 2px 2px 0 #111; }
-    .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quitter:hover,
-    .menu[data-o="h"] .rg.on, .menu[data-o="h"] .ouvert > .decl { background: #ffd60a; border-color: #111; box-shadow: 2px 2px 0 #111; }
+    .body, .menu[data-o="h"] .sub, .toast { background: #fff8e7; border: 2.5px solid #111; border-radius: 12px; box-shadow: 6px 6px 0 #111; }
+    .icon { background: #ffd60a; border: 2.5px solid #111; border-radius: 12px; box-shadow: 4px 4px 0 #111; }
+    .menu[data-pos="bottom"], .menu[data-pos="right"] { translate: -4px -4px; }
+    .body { padding: 8px; }
+    .menu[data-o="h"] .body { padding: 6px 8px; }
+    .menu[data-o="h"] .content { gap: 4px; }
+    .head { padding: 2px 4px 8px; }
+    .menu[data-o="h"] .head { padding: 0 4px; }
+    .title { padding: 4px 9px; border-radius: 6px; background: #111; color: #fff8e7; text-transform: uppercase; letter-spacing: .05em; }
+    .count { margin-left: auto; margin-right: 30px; opacity: .7; }
+    .item { padding: 4px 8px; border: 2px solid transparent; border-radius: 7px; }
+    .item:hover:not(:disabled) { background: #fff; border-color: #111; box-shadow: 2px 2px 0 #111; }
+    .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quit:hover,
+    .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { background: #ffd60a; border-color: #111; box-shadow: 2px 2px 0 #111; }
     button:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
     kbd { padding: 1px 5px; border-radius: 4px; background: #111; color: #fff; font: 700 10px/1.4 ui-monospace, Menlo, Consolas, monospace; }
     .menu[data-o="v"] .sep { height: 0; border-top: 2px dashed #111; }
@@ -630,544 +629,544 @@
     .seg { gap: 4px; }
     .seg button { padding: 1px 6px; background: #fff; border: 2px solid #111; border-radius: 6px; font-size: 12px; }
     .seg .on { background: #ffd60a; box-shadow: 2px 2px 0 #111; }
-    .reduire { width: 26px; height: 26px; background: #ff90e8; border: 2px solid #111; border-radius: 7px; }
-    .menu[data-o="v"] .reduire { top: 9px; right: 10px; }
-    .menu[data-o="h"] .sous { padding: 12px 14px; font-weight: 600; }
-    .menu[data-o="v"] .sous { font-weight: 600; }
-    .croix { padding: 0 6px; background: #ff6b6b; border: 2px solid #111; border-radius: 5px; line-height: 1.2; }
+    .collapse { width: 26px; height: 26px; background: #ff90e8; border: 2px solid #111; border-radius: 7px; }
+    .menu[data-o="v"] .collapse { top: 9px; right: 10px; }
+    .menu[data-o="h"] .sub { padding: 12px 14px; font-weight: 600; }
+    .menu[data-o="v"] .sub { font-weight: 600; }
+    .close { padding: 0 6px; background: #ff6b6b; border: 2px solid #111; border-radius: 5px; line-height: 1.2; }
     .badge { height: 20px; background: #ff90e8; color: #111; border: 2px solid #111; }
     .toast { padding: 7px 12px; box-shadow: 4px 4px 0 #111; }
-    .aide { border-top: 2px dashed #111; font-weight: 500; }
+    .help { border-top: 2px dashed #111; font-weight: 500; }
     select { padding: 1px 4px; border: 2px solid #111; border-radius: 6px; background: #fff; font-weight: 700; }
     input { accent-color: #111; }
       `,
     },
   };
-  const ORDRE_THEMES = Object.keys(THEMES);
-  const POSITIONS = { haut: "Haut", bas: "Bas", gauche: "Gauche", droite: "Droite" };
+  const THEME_ORDER = Object.keys(THEMES);
+  const POSITIONS = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
 
-  function basculerReglage(nom) {
-    reglages[nom] = !reglages[nom];
-    if (nom === "navigation" && reglages.navigation) {
-      survolBase = cible = null;
-      pile = [];
+  function toggleSetting(name) {
+    settings[name] = !settings[name];
+    if (name === "navigation" && settings.navigation) {
+      hoverBase = target = null;
+      stack = [];
     }
-    if (nom === "memeClasse" && convertirChoix(reglages.memeClasse)) {
-      statut(reglages.memeClasse ? "Choix étendus à leur classe" : "Choix ramenés à l'élément cliqué");
+    if (name === "sameClass" && convertSelections(settings.sameClass)) {
+      showStatus(settings.sameClass ? "Selections expanded to the whole class" : "Selections reduced to the clicked element");
     }
-    majMenu();
-    sauvegarder();
+    updateMenu();
+    save();
   }
 
-  function definirReglage(nom, valeur) {
-    reglages[nom] = valeur;
-    majMenu();
-    sauvegarder();
+  function setSetting(name, value) {
+    settings[name] = value;
+    updateMenu();
+    save();
   }
 
-  function themeSuivant() {
-    const i = ORDRE_THEMES.indexOf(reglages.theme);
-    definirReglage("theme", ORDRE_THEMES[(i + 1) % ORDRE_THEMES.length]);
+  function nextTheme() {
+    const i = THEME_ORDER.indexOf(settings.theme);
+    setSetting("theme", THEME_ORDER[(i + 1) % THEME_ORDER.length]);
   }
 
-  // Ouvre ou referme « Éléments choisis » ou « Réglages ». En barre (haut / bas),
-  // ce sont des panneaux flottants : un seul à la fois.
-  function basculerSection(nom) {
-    const etat = !ouverts[nom];
-    if (orientation === "h") ouverts = { liste: false, reglages: false };
-    ouverts[nom] = etat;
-    majMenu();
+  // Open or close "Selections" or "Settings". In top/bottom bar mode, these
+  // are floating panels, and only one can be open at a time.
+  function toggleSection(name) {
+    const state = !opened[name];
+    if (orientation === "h") opened = { list: false, settings: false };
+    opened[name] = state;
+    updateMenu();
   }
 
-  // Referme les panneaux flottants de la barre ; renvoie vrai s'il y en avait un d'ouvert.
-  function fermerPanneaux() {
-    if (orientation !== "h" || !(ouverts.liste || ouverts.reglages)) return false;
-    ouverts = { liste: false, reglages: false };
-    majMenu();
+  // Close the bar's floating panels and return true if one was open.
+  function closePanels() {
+    if (orientation !== "h" || !(opened.list || opened.settings)) return false;
+    opened = { list: false, settings: false };
+    updateMenu();
     return true;
   }
 
-  function statut(message) {
+  function showStatus(message) {
     ui.toast.textContent = message;
-    clearTimeout(idStatut);
-    idStatut = setTimeout(() => {
+    clearTimeout(statusId);
+    statusId = setTimeout(() => {
       if (ui.toast) ui.toast.textContent = "";
     }, 2500);
   }
 
-  async function copierSelecteurs() {
-    if (!choix.length) return statut("Aucun choix à copier");
-    const texte = choix
+  async function copySelectors() {
+    if (!selections.length) return showStatus("No selections to copy");
+    const text = selections
       .map((c) =>
-        c.mode === "classe"
-          ? c.selecteur
-          : (c.elements[0] && selecteurClasses(c.elements[0])) || c.selecteur
+        c.mode === "class"
+          ? c.selector
+          : (c.elements[0] && classSelector(c.elements[0])) || c.selector
       )
       .join("\n");
     try {
-      await navigator.clipboard.writeText(texte);
+      await navigator.clipboard.writeText(text);
     } catch (_) {
-      // Repli si l'API presse-papiers est refusée par la page.
-      const zone = h("textarea", { style: "position:fixed;top:0;left:0;opacity:0" });
-      zone.value = texte;
-      document.body.appendChild(zone);
-      zone.select();
+      // Fallback if clipboard access is denied by the page.
+      const area = h("textarea", { style: "position:fixed;top:0;left:0;opacity:0" });
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
       const ok = document.execCommand("copy");
-      zone.remove();
-      if (!ok) return statut("Copie impossible sur cette page");
+      area.remove();
+      if (!ok) return showStatus("Unable to copy on this page");
     }
-    statut(`${choix.length} sélecteur(s) copié(s)`);
+    showStatus(`${selections.length} selector(s) copied`);
   }
 
-  // Capture de la zone visible de l'onglet, surbrillances comprises, sans le menu.
-  async function capturer() {
-    if (enCapture) return;
-    enCapture = true;
+  // Capture the visible tab area, including highlights but not the menu.
+  async function takeCapture() {
+    if (capturing) return;
+    capturing = true;
     menu.style.visibility = ui.toast.style.visibility = "hidden";
-    // Deux images d'attente : le menu et le cadre de survol ont disparu de l'écran.
+    // Wait two frames for the menu and hover overlay to disappear from the screen.
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    let reponse;
+    let response;
     try {
-      reponse = await chrome.runtime.sendMessage({ type: "surligneur-capture" });
+      response = await chrome.runtime.sendMessage({ type: "pinlight-capture" });
     } catch (err) {
-      reponse = { erreur: String(err && err.message ? err.message : err) };
+      response = { error: String(err && err.message ? err.message : err) };
     }
-    enCapture = false;
-    if (!menu) return; // outil désactivé entre-temps
+    capturing = false;
+    if (!menu) return; // The tool may have been disabled in the meantime.
     menu.style.visibility = ui.toast.style.visibility = "";
-    if (!reponse || !reponse.url) {
-      console.warn("Surligneur : capture impossible.", reponse && reponse.erreur);
-      return statut("Capture impossible : recliquez sur l'icône de l'extension");
+    if (!response || !response.url) {
+      console.warn("Pinlight: capture failed.", response && response.error);
+      return showStatus("Capture failed: click the extension icon again");
     }
-    // Conversion en fichier PNG puis téléchargement.
-    const binaire = atob(reponse.url.split(",")[1]);
-    const octets = new Uint8Array(binaire.length);
-    for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
-    const adresse = URL.createObjectURL(new Blob([octets], { type: "image/png" }));
+    // Convert to a PNG file and download it.
+    const binary = atob(response.url.split(",")[1]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const address = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
     const d = new Date();
-    const deux = (n) => String(n).padStart(2, "0");
-    const horodatage =
-      `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}` +
-      `_${deux(d.getHours())}h${deux(d.getMinutes())}m${deux(d.getSeconds())}`;
-    const lien = h("a", { href: adresse, download: `surligneur_${horodatage}.png` });
-    lien.click();
-    setTimeout(() => URL.revokeObjectURL(adresse), 10000);
-    statut("Capture enregistrée dans les téléchargements");
+    const two = (n) => String(n).padStart(2, "0");
+    const timestamp =
+      `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` +
+      `_${two(d.getHours())}h${two(d.getMinutes())}m${two(d.getSeconds())}`;
+    const link = h("a", { href: address, download: `pinlight_${timestamp}.png` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(address), 10000);
+    showStatus("Capture saved to Downloads");
   }
 
-  // Pictogramme de l'outil : un cadre en pointillés avec un « + ».
-  function pictogramme(taille) {
+  // Tool icon: a dashed outline with a "+".
+  function pictogram(size) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
-    const attributs = {
-      viewBox: "0 0 24 24", width: taille, height: taille, fill: "none",
+    const attrs = {
+      viewBox: "0 0 24 24", width: size, height: size, fill: "none",
       stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true",
     };
-    for (const [k, v] of Object.entries(attributs)) svg.setAttribute(k, v);
-    const cadre = document.createElementNS(ns, "rect");
+    for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+    const frame = document.createElementNS(ns, "rect");
     for (const [k, v] of Object.entries({ x: 4, y: 4, width: 16, height: 16, rx: 2.5, "stroke-dasharray": "3.2 3.2" })) {
-      cadre.setAttribute(k, v);
+      frame.setAttribute(k, v);
     }
     const plus = document.createElementNS(ns, "path");
     plus.setAttribute("d", "M12 9v6M9 12h6");
-    svg.append(cadre, plus);
+    svg.append(frame, plus);
     return svg;
   }
 
-  // Une ligne du menu : libellé long (panneau vertical), court (barre), touche.
-  function ligne(long, court, touche, action, classe) {
-    const b = h("button", { type: "button", class: "rg " + classe, on: { click: action } },
-      h("span", { class: "long", text: long }), h("span", { class: "court", text: court }));
-    if (touche) b.append(h("kbd", { text: touche }));
-    b.title = long + (touche ? ` (touche ${touche})` : "");
+  // Menu row: long label (vertical panel), short label (bar), and shortcut.
+  function row(long, short, shortcut, action, cls) {
+    const b = h("button", { type: "button", class: "item " + cls, on: { click: action } },
+      h("span", { class: "long", text: long }), h("span", { class: "short", text: short }));
+    if (shortcut) b.append(h("kbd", { text: shortcut }));
+    b.title = long + (shortcut ? ` (key ${shortcut})` : "");
     return b;
   }
 
-  function interrupteur(long, court, touche, nom) {
-    const b = ligne(long, court, touche, () => basculerReglage(nom), "bascule r-" + nom);
+  function toggleRow(long, short, shortcut, name) {
+    const b = row(long, short, shortcut, () => toggleSetting(name), "toggle r-" + name);
     b.append(h("i", { class: "sw" }));
     return b;
   }
 
-  // Section repliable : en-tête cliquable + contenu.
-  function section(long, court, nom, contenu) {
-    const entete = ligne(long, court, "", () => basculerSection(nom), "decl r-" + nom);
-    const compteur = h("span", { class: "nb" });
-    entete.append(compteur, h("b", { class: "fl", text: "›" }));
-    contenu.classList.add("sous");
-    return { racine: h("div", { class: "disc" }, entete, contenu), entete, compteur, contenu };
+  // Collapsible section: clickable heading and content.
+  function section(long, short, name, content) {
+    const header = row(long, short, "", () => toggleSection(name), "decl r-" + name);
+    const counter = h("span", { class: "nb" });
+    header.append(counter, h("b", { class: "arrow", text: "›" }));
+    content.classList.add("sub");
+    return { root: h("div", { class: "disc" }, header, content), header, counter, content };
   }
 
-  // Choix exclusif présenté en boutons côte à côte.
-  function segments(options, nom) {
+  // Mutually exclusive options displayed as adjacent buttons.
+  function segments(options, name) {
     const seg = h("div", { class: "seg", role: "group" });
-    for (const [valeur, texte] of Object.entries(options)) {
-      const b = h("button", { type: "button", text: texte, on: { click: () => definirReglage(nom, valeur) } });
-      b.dataset.valeur = valeur;
+    for (const [value, text] of Object.entries(options)) {
+      const b = h("button", { type: "button", text: text, on: { click: () => setSetting(name, value) } });
+      b.dataset.value = value;
       seg.append(b);
     }
     return seg;
   }
 
-  function construireMenu() {
+  function buildMenu() {
     ui.badge = h("span", { class: "badge" });
-    ui.icone = h("button", {
-      type: "button", class: "icone", title: "Ouvrir le menu du surligneur", "aria-label": "Ouvrir le menu du surligneur",
-      on: { click: () => definirReglage("reduit", false) },
-    }, pictogramme(22), ui.badge);
+    ui.icon = h("button", {
+      type: "button", class: "icon", title: "Open the Pinlight menu", "aria-label": "Open the Pinlight menu",
+      on: { click: () => setSetting("collapsed", false) },
+    }, pictogram(22), ui.badge);
 
-    ui.compte = h("span", { class: "compte" });
-    const tete = h("div", { class: "tete" }, pictogramme(18), h("b", { class: "titre", text: "Surligneur" }), ui.compte);
+    ui.count = h("span", { class: "count" });
+    const head = h("div", { class: "head" }, pictogram(18), h("b", { class: "title", text: "Pinlight" }), ui.count);
 
-    ui.navigation = interrupteur("Navigation normale", "Navigation", "N", "navigation");
-    ui.masque = interrupteur("Masquer les choix", "Masquer", "M", "masque");
-    ui.memeClasse = interrupteur("Même classe", "Classe", "G", "memeClasse");
-    ui.navigation.title = "Navigation normale : ni survol ni clic de sélection, la page se comporte normalement (touche N)";
-    ui.memeClasse.title = "Surligne tous les éléments de même classe, y compris pour les choix déjà faits ; Maj+clic pour un seul choix (touche G)";
+    ui.navigation = toggleRow("Normal page navigation", "Navigate", "N", "navigation");
+    ui.hidden = toggleRow("Hide selections", "Hide", "M", "hidden");
+    ui.sameClass = toggleRow("Same class", "Class", "G", "sameClass");
+    ui.navigation.title = "Normal page navigation: hover and selection clicks are not intercepted (N)";
+    ui.sameClass.title = "Highlight all elements with the same class, including existing selections; Shift-click to select one element (G)";
 
-    ui.liste = section("Éléments choisis", "Liste", "liste", h("div", { class: "liste" }));
+    ui.list = section("Selections", "List", "list", h("div", { class: "list" }));
 
-    ui.dernier = ligne("Annuler le dernier", "Annuler", "Z", annulerDernier, "action r-dernier");
-    ui.dernier.title = "Annule le dernier choix ; au dernier, coupe aussi Navigation, Masquer et Même classe (touche Z)";
-    ui.tout = ligne("Tout effacer", "Effacer", "Maj+X", toutAnnuler, "action r-tout");
-    ui.tout.title = "Retire tous les choix et coupe Navigation, Masquer et Même classe (touche Maj+X)";
-    ui.copier = ligne("Copier les sélecteurs", "Copier", "C", copierSelecteurs, "action r-copier");
-    ui.capture = ligne("Capture d'écran", "Capture", "P", capturer, "action r-capture");
-    ui.capture.title = "Image PNG de la zone visible, avec les surbrillances et sans ce menu (touche P)";
+    ui.last = row("Undo last selection", "Undo", "Z", undoLast, "action r-last");
+    ui.last.title = "Undo the last selection; when removing the final one, also disable Navigate, Hide, and Same class (Z)";
+    ui.all = row("Clear all", "Clear", "Shift+X", clearAll, "action r-all");
+    ui.all.title = "Remove all selections and disable Navigate, Hide, and Same class (Shift+X)";
+    ui.copy = row("Copy selectors", "Copy", "C", copySelectors, "action r-copy");
+    ui.capture = row("Screenshot", "Capture", "P", takeCapture, "action r-capture");
+    ui.capture.title = "PNG of the visible area with highlights and without this menu (P)";
 
-    // Réglages : style, emplacement, affichage des surbrillances, rappel des raccourcis.
-    ui.segTheme = segments(Object.fromEntries(ORDRE_THEMES.map((t) => [t, THEMES[t].nom])), "theme");
+    // Settings: style, position, highlight display, and keyboard shortcut reference.
+    ui.segTheme = segments(Object.fromEntries(THEME_ORDER.map((t) => [t, THEMES[t].name])), "theme");
     ui.segPosition = segments(POSITIONS, "position");
-    ui.contenu = h("select", {
-      on: { change: () => { reglages.contenu = ui.contenu.value; sauvegarder(); } },
+    ui.content = h("select", {
+      on: { change: () => { settings.content = ui.content.value; save(); } },
     },
-      h("option", { value: "classe", text: "Classe seule" }),
-      h("option", { value: "complet", text: "Balise + id + classe" }));
+      h("option", { value: "class", text: "Class only" }),
+      h("option", { value: "full", text: "Tag + ID + class" }));
     ui.dimensions = h("input", {
       type: "checkbox",
-      on: { change: () => { reglages.dimensions = ui.dimensions.checked; sauvegarder(); } },
+      on: { change: () => { settings.dimensions = ui.dimensions.checked; save(); } },
     });
-    ui.etiquettes = h("input", {
+    ui.labels = h("input", {
       type: "checkbox",
-      on: { change: () => { reglages.etiquettes = ui.etiquettes.checked; sauvegarder(); } },
+      on: { change: () => { settings.labels = ui.labels.checked; save(); } },
     });
-    ui.epaisseurValeur = h("output");
-    ui.epaisseur = h("input", {
+    ui.thicknessValue = h("output");
+    ui.thickness = h("input", {
       type: "range", min: "1", max: "6", step: "1",
-      on: { input: () => definirReglage("epaisseur", Number(ui.epaisseur.value)) },
+      on: { input: () => setSetting("thickness", Number(ui.thickness.value)) },
     });
-    ui.opaciteValeur = h("output");
-    ui.opacite = h("input", {
+    ui.opacityValue = h("output");
+    ui.opacity = h("input", {
       type: "range", min: "0", max: "50", step: "1",
-      on: { input: () => definirReglage("opacite", Number(ui.opacite.value)) },
+      on: { input: () => setSetting("opacity", Number(ui.opacity.value)) },
     });
-    const champ = (texte, ...controles) =>
-      h("label", { class: "champ" }, h("span", { text: texte }), ...controles);
-    const aide = h("div", { class: "aide" });
+    const field = (text, ...controles) =>
+      h("label", { class: "field" }, h("span", { text: text }), ...controles);
+    const help = h("div", { class: "help" });
     [
-      ["↑ / ↓", "viser le parent / revenir vers l'enfant"],
-      ["Entrée", "épingler l'élément visé"],
-      ["Maj+clic", "tous les éléments de même classe"],
-      ["L", "afficher / masquer les étiquettes"],
-      ["S", "changer de style"],
-      ["Échap", "quitter (les choix sont conservés)"],
-    ].forEach(([touche, effet]) =>
-      aide.append(h("div", {}, h("kbd", { text: touche }), " " + effet)));
-    ui.reglages = section("Réglages", "Réglages", "reglages", h("div", { class: "reglages" },
-      h("div", { class: "champ" }, h("span", { text: "Style" }), ui.segTheme),
-      h("div", { class: "champ" }, h("span", { text: "Position" }), ui.segPosition),
-      champ("Étiquette", ui.contenu),
-      champ("Dimensions en pixels", ui.dimensions),
-      champ("Afficher les étiquettes", ui.etiquettes),
-      champ("Épaisseur", ui.epaisseur, ui.epaisseurValeur),
-      champ("Opacité du fond", ui.opacite, ui.opaciteValeur),
-      aide));
+      ["↑ / ↓", "target parent / return to child"],
+      ["Enter", "pin the targeted element"],
+      ["Shift+click", "all elements with the same class"],
+      ["L", "show / hide labels"],
+      ["S", "change style"],
+      ["Esc", "quit (selections are kept)"],
+    ].forEach(([shortcut, effect]) =>
+      help.append(h("div", {}, h("kbd", { text: shortcut }), " " + effect)));
+    ui.settings = section("Settings", "Settings", "settings", h("div", { class: "settings" },
+      h("div", { class: "field" }, h("span", { text: "Style" }), ui.segTheme),
+      h("div", { class: "field" }, h("span", { text: "Position" }), ui.segPosition),
+      field("Label", ui.content),
+      field("Dimensions in pixels", ui.dimensions),
+      field("Show labels", ui.labels),
+      field("Outline thickness", ui.thickness, ui.thicknessValue),
+      field("Background opacity", ui.opacity, ui.opacityValue),
+      help));
 
-    ui.quitter = ligne("Quitter", "✕", "Échap", desactiver, "quitter");
-    ui.reduire = h("button", {
-      type: "button", class: "reduire", text: "–", title: "Réduire le menu en icône", "aria-label": "Réduire le menu en icône",
-      on: { click: () => definirReglage("reduit", true) },
+    ui.quit = row("Quit", "✕", "Esc", disable, "quit");
+    ui.collapse = h("button", {
+      type: "button", class: "collapse", text: "–", title: "Collapse menu to icon", "aria-label": "Collapse menu to icon",
+      on: { click: () => setSetting("collapsed", true) },
     });
 
     const sep = () => h("i", { class: "sep" });
-    menu = h("div", { class: "menu", role: "toolbar", "aria-label": "Surligneur d'éléments" },
-      ui.icone,
-      h("div", { class: "corps" },
-        tete,
-        h("div", { class: "contenu" },
-          ui.navigation, ui.masque, ui.memeClasse, sep(),
-          ui.liste.racine, sep(),
-          ui.dernier, ui.tout, ui.copier, ui.capture, sep(),
-          ui.reglages.racine, sep(),
-          ui.quitter),
-        ui.reduire));
-    // Après un clic à la souris, le bouton ne garde pas le focus : sinon la touche
-    // suivante ferait apparaître son contour et Entrée le déclencherait à nouveau.
+    menu = h("div", { class: "menu", role: "toolbar", "aria-label": "Pinlight element highlighter" },
+      ui.icon,
+      h("div", { class: "body" },
+        head,
+        h("div", { class: "content" },
+          ui.navigation, ui.hidden, ui.sameClass, sep(),
+          ui.list.root, sep(),
+          ui.last, ui.all, ui.copy, ui.capture, sep(),
+          ui.settings.root, sep(),
+          ui.quit),
+        ui.collapse));
+    // Remove focus after a mouse click so the next key does not show the outline
+    // or trigger the button again when Enter is pressed.
     menu.addEventListener("click", (e) => {
-      const foyer = racine.activeElement;
-      if (e.detail > 0 && foyer && foyer.tagName === "BUTTON") foyer.blur();
+      const focused = root.activeElement;
+      if (e.detail > 0 && focused && focused.tagName === "BUTTON") focused.blur();
     });
     ui.toast = h("div", { class: "toast", role: "status" });
-    racine.append(menu, ui.toast);
+    root.append(menu, ui.toast);
   }
 
-  function majListe() {
-    const zone = ui.liste.contenu;
-    zone.replaceChildren();
-    if (!choix.length) {
-      zone.append(h("div", { class: "vide", text: "Aucun élément choisi." }));
+  function updateList() {
+    const area = ui.list.content;
+    area.replaceChildren();
+    if (!selections.length) {
+      area.append(h("div", { class: "empty", text: "No elements selected." }));
       return;
     }
-    for (const c of choix) {
-      const pastille = h("span", { class: "pastille" });
-      pastille.style.backgroundColor = couleurDe(c.couleur);
-      const nom = h("button", {
-        type: "button", class: "nom", text: nomChoix(c), title: "Défiler jusqu'à l'élément",
+    for (const c of selections) {
+      const dot = h("span", { class: "dot" });
+      dot.style.backgroundColor = colorOf(c.color);
+      const name = h("button", {
+        type: "button", class: "name", text: selectionName(c), title: "Scroll to element",
         on: {
           click: () => {
             const el = c.elements[0];
             if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
-            else statut("Élément introuvable sur la page");
+            else showStatus("Element not found on the page");
           },
         },
       });
-      const croix = h("button", {
-        type: "button", class: "croix", text: "×", "aria-label": "Retirer ce choix",
-        on: { click: () => retirerChoix(c) },
+      const close = h("button", {
+        type: "button", class: "close", text: "×", "aria-label": "Remove this selection",
+        on: { click: () => removeSelection(c) },
       });
-      zone.append(h("div", { class: "ligne" }, pastille, nom, croix));
+      area.append(h("div", { class: "row" }, dot, name, close));
     }
   }
 
-  // Met le menu en accord avec l'état courant.
-  function majMenu() {
+  // Update the menu to match the current state.
+  function updateMenu() {
     if (!menu) return;
-    if (!THEMES[reglages.theme]) reglages.theme = REGLAGES_DEFAUT.theme;
-    if (!POSITIONS[reglages.position]) reglages.position = REGLAGES_DEFAUT.position;
-    if (themeApplique !== reglages.theme) {
-      feuilleTheme.replaceSync(THEMES[reglages.theme].css);
-      themeApplique = reglages.theme;
+    if (!THEMES[settings.theme]) settings.theme = DEFAULT_SETTINGS.theme;
+    if (!POSITIONS[settings.position]) settings.position = DEFAULT_SETTINGS.position;
+    if (appliedTheme !== settings.theme) {
+      themeSheet.replaceSync(THEMES[settings.theme].css);
+      appliedTheme = settings.theme;
     }
-    // Haut / bas : barre compacte. Droite / gauche : panneau vertical, liste dépliée.
-    const o = reglages.position === "haut" || reglages.position === "bas" ? "h" : "v";
+    // Top/bottom: compact bar. Left/right: vertical panel with the list expanded.
+    const o = settings.position === "top" || settings.position === "bottom" ? "h" : "v";
     if (o !== orientation) {
       orientation = o;
-      ouverts = { liste: o === "v", reglages: false };
+      opened = { list: o === "v", settings: false };
     }
-    menu.dataset.pos = reglages.position;
+    menu.dataset.pos = settings.position;
     menu.dataset.o = orientation;
-    menu.classList.toggle("ferme", reglages.reduit);
+    menu.classList.toggle("collapsed", settings.collapsed);
 
-    for (const nom of ["navigation", "masque", "memeClasse"]) {
-      ui[nom].classList.toggle("on", reglages[nom]);
-      ui[nom].setAttribute("aria-pressed", String(reglages[nom]));
+    for (const name of ["navigation", "hidden", "sameClass"]) {
+      ui[name].classList.toggle("on", settings[name]);
+      ui[name].setAttribute("aria-pressed", String(settings[name]));
     }
-    ui.dernier.disabled = ui.copier.disabled = !choix.length;
-    // « Tout effacer » reste utilisable sans choix si un mode est encore actif.
-    ui.tout.disabled = !choix.length && !reglages.navigation && !reglages.masque && !reglages.memeClasse;
-    ui.badge.textContent = choix.length ? String(choix.length) : "";
-    ui.compte.textContent = `${choix.length} choix`;
-    ui.liste.compteur.textContent = `(${choix.length})`;
-    for (const nom of ["liste", "reglages"]) {
-      ui[nom].racine.classList.toggle("ouvert", ouverts[nom]);
-      ui[nom].contenu.hidden = !ouverts[nom];
-      ui[nom].entete.setAttribute("aria-expanded", String(ouverts[nom]));
+    ui.last.disabled = ui.copy.disabled = !selections.length;
+    // Keep "Clear all" available without selections if a mode is still active.
+    ui.all.disabled = !selections.length && !settings.navigation && !settings.hidden && !settings.sameClass;
+    ui.badge.textContent = selections.length ? String(selections.length) : "";
+    ui.count.textContent = `${selections.length} selection${selections.length === 1 ? "" : "s"}`;
+    ui.list.counter.textContent = `(${selections.length})`;
+    for (const name of ["list", "settings"]) {
+      ui[name].root.classList.toggle("open", opened[name]);
+      ui[name].content.hidden = !opened[name];
+      ui[name].header.setAttribute("aria-expanded", String(opened[name]));
     }
-    for (const [seg, nom] of [[ui.segTheme, "theme"], [ui.segPosition, "position"]]) {
+    for (const [seg, name] of [[ui.segTheme, "theme"], [ui.segPosition, "position"]]) {
       for (const b of seg.children) {
-        b.classList.toggle("on", b.dataset.valeur === reglages[nom]);
-        b.setAttribute("aria-pressed", String(b.dataset.valeur === reglages[nom]));
+        b.classList.toggle("on", b.dataset.value === settings[name]);
+        b.setAttribute("aria-pressed", String(b.dataset.value === settings[name]));
       }
     }
-    ui.contenu.value = reglages.contenu;
-    ui.dimensions.checked = reglages.dimensions;
-    ui.etiquettes.checked = reglages.etiquettes;
-    ui.epaisseur.value = reglages.epaisseur;
-    ui.epaisseurValeur.textContent = reglages.epaisseur + " px";
-    ui.opacite.value = reglages.opacite;
-    ui.opaciteValeur.textContent = reglages.opacite + " %";
-    majListe();
+    ui.content.value = settings.content;
+    ui.dimensions.checked = settings.dimensions;
+    ui.labels.checked = settings.labels;
+    ui.thickness.value = settings.thickness;
+    ui.thicknessValue.textContent = settings.thickness + " px";
+    ui.opacity.value = settings.opacity;
+    ui.opacityValue.textContent = settings.opacity + " %";
+    updateList();
   }
 
-  function apresChangement() {
-    majMenu();
-    sauvegarder();
+  function afterChange() {
+    updateMenu();
+    save();
   }
 
-  // --------------------------------------------------------------- Événements
+  // ---------------------------------------------------------------- Events
 
-  function surSurvol(e) {
-    if (reglages.navigation) return;
-    const t = cibleValide(e.target) ? e.target : null;
-    if (t !== survolBase) {
-      survolBase = cible = t;
-      pile = [];
+  function onHover(e) {
+    if (settings.navigation) return;
+    const t = isValidTarget(e.target) ? e.target : null;
+    if (t !== hoverBase) {
+      hoverBase = target = t;
+      stack = [];
     }
   }
 
-  function surSortie(e) {
+  function onLeave(e) {
     if (!e.relatedTarget) {
-      survolBase = cible = null;
-      pile = [];
+      hoverBase = target = null;
+      stack = [];
     }
   }
 
-  function surAppui(e) {
-    // En mode sélection, le clic ne doit ni donner le focus à un champ de la
-    // page (les raccourcis clavier cesseraient de répondre) ni sélectionner du texte.
-    if (!reglages.navigation && cibleValide(e.target)) {
+  function onPress(e) {
+    // In selection mode, clicks must not focus page fields (which would disable
+    // keyboard shortcuts) or select text.
+    if (!settings.navigation && isValidTarget(e.target)) {
       e.preventDefault();
-      // Le focus resté sur un bouton du menu est rendu à la page.
-      if (racine.activeElement) racine.activeElement.blur();
+      // Return focus to the page if it was left on a menu button.
+      if (root.activeElement) root.activeElement.blur();
     }
   }
 
-  function surClic(e) {
-    if (reglages.navigation || !cibleValide(e.target)) return;
-    // Empêche la page de réagir (liens, boutons...) en mode sélection.
+  function onClick(e) {
+    if (settings.navigation || !isValidTarget(e.target)) return;
+    // Prevent page interactions (links, buttons, etc.) in selection mode.
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
-    const el = e.target === survolBase && cible ? cible : e.target;
-    basculerElement(el, reglages.memeClasse || e.shiftKey);
+    const el = e.target === hoverBase && target ? target : e.target;
+    toggleElement(el, settings.sameClass || e.shiftKey);
   }
 
-  function surTouche(e) {
-    // Focus dans le menu : sur un champ de réglage (liste, curseur, case), le
-    // clavier lui appartient ; sur un simple bouton, les raccourcis restent actifs.
-    const foyer = e.target === hote ? racine.activeElement : null;
-    const dansMenu = Boolean(foyer) && foyer.tagName !== "BUTTON";
+  function onKey(e) {
+    // When focus is on a menu field (list, slider, checkbox), the keyboard
+    // belongs to that field; shortcuts remain active on regular buttons.
+    const focused = e.target === host ? root.activeElement : null;
+    const inMenu = Boolean(focused) && focused.tagName !== "BUTTON";
     if (e.key === "Escape") {
-      if (dansMenu) {
-        fermerPanneaux();
-      } else if (reglages.navigation) {
-        return; // en navigation normale, Échap appartient à la page
-      } else if (!fermerPanneaux()) {
-        desactiver();
+      if (inMenu) {
+        closePanels();
+      } else if (settings.navigation) {
+        return; // In normal navigation mode, Escape belongs to the page.
+      } else if (!closePanels()) {
+        disable();
       }
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (dansMenu || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (estSaisie(e.composedPath()[0])) return; // ne gêne pas la saisie dans la page
-    // Sur un bouton du menu, Entrée, Espace et les flèches gardent leur rôle habituel.
-    if (foyer && e.key.length !== 1) return;
-    if (foyer && e.key === " ") return;
+    if (inMenu || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isInput(e.composedPath()[0])) return; // Do not interfere with page input.
+    // Enter, Space, and arrow keys retain their normal behavior on menu buttons.
+    if (focused && e.key.length !== 1) return;
+    if (focused && e.key === " ") return;
 
-    const selection = !reglages.navigation && cible;
-    let traite = true;
+    const selection = !settings.navigation && target;
+    let handled = true;
     switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
-      case "n": basculerReglage("navigation"); break;
-      case "m": basculerReglage("masque"); break;
-      case "g": basculerReglage("memeClasse"); break;
-      case "l": basculerReglage("etiquettes"); break;
-      case "z": annulerDernier(); break;
-      case "c": copierSelecteurs(); break;
-      case "s": themeSuivant(); break;
-      case "p": capturer(); break;
+      case "n": toggleSetting("navigation"); break;
+      case "m": toggleSetting("hidden"); break;
+      case "g": toggleSetting("sameClass"); break;
+      case "l": toggleSetting("labels"); break;
+      case "z": undoLast(); break;
+      case "c": copySelectors(); break;
+      case "s": nextTheme(); break;
+      case "p": takeCapture(); break;
       case "x":
-        if (e.shiftKey) toutAnnuler();
-        else traite = false;
+        if (e.shiftKey) clearAll();
+        else handled = false;
         break;
       case "ArrowUp": {
-        const parent = selection && cible.parentElement;
-        if (parent && cibleValide(parent)) {
-          pile.push(cible);
-          cible = parent;
-        } else traite = Boolean(selection);
+        const parent = selection && target.parentElement;
+        if (parent && isValidTarget(parent)) {
+          stack.push(target);
+          target = parent;
+        } else handled = Boolean(selection);
         break;
       }
       case "ArrowDown":
-        if (!selection) traite = false;
-        else if (pile.length) cible = pile.pop();
-        else if (cible.firstElementChild) cible = cible.firstElementChild;
+        if (!selection) handled = false;
+        else if (stack.length) target = stack.pop();
+        else if (target.firstElementChild) target = target.firstElementChild;
         break;
       case "Enter":
-        if (selection) basculerElement(cible, reglages.memeClasse || e.shiftKey);
-        else traite = false;
+        if (selection) toggleElement(target, settings.sameClass || e.shiftKey);
+        else handled = false;
         break;
       default:
-        traite = false;
+        handled = false;
     }
-    if (traite) {
+    if (handled) {
       e.preventDefault();
       e.stopPropagation();
     }
   }
 
-  // ------------------------------------------------- Activation / désactivation
+  // ---------------------------------------------------- Enable / disable
 
-  function signalerEtat() {
+  function reportState() {
     try {
-      chrome.runtime.sendMessage({ type: "surligneur-etat", actif }).catch(() => {});
+      chrome.runtime.sendMessage({ type: "pinlight-state", active }).catch(() => {});
     } catch (_) {
-      /* extension rechargée : rien à signaler */
+      /* Extension reloaded: nothing to report. */
     }
   }
 
-  function activer() {
-    if (actif) return;
-    actif = true;
-    const maSession = ++session;
+  function enable() {
+    if (active) return;
+    active = true;
+    const mySession = ++session;
 
-    hote = document.createElement("div");
-    hote.setAttribute("data-surligneur-elements", "");
-    Object.assign(hote.style, {
+    host = document.createElement("div");
+    host.setAttribute("data-pinlight-elements", "");
+    Object.assign(host.style, {
       position: "fixed", top: "0", left: "0", width: "0", height: "0",
       zIndex: "2147483647", pointerEvents: "none",
     });
-    // DOM fantôme : les CSS de la page n'atteignent ni les cadres ni le menu.
-    racine = hote.attachShadow({ mode: "closed" });
-    const feuille = new CSSStyleSheet();
-    feuille.replaceSync(CSS_OUTIL);
-    feuilleTheme = new CSSStyleSheet();
-    themeApplique = null;
-    racine.adoptedStyleSheets = [feuille, feuilleTheme];
-    zoneCadres = h("div", { class: "cadres" });
-    racine.appendChild(zoneCadres);
-    cadreSurvol = creerCadre();
-    construireMenu();
-    document.documentElement.appendChild(hote);
-    majMenu();
+    // Shadow DOM prevents page styles from affecting overlays or the menu.
+    root = host.attachShadow({ mode: "closed" });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(TOOL_CSS);
+    themeSheet = new CSSStyleSheet();
+    appliedTheme = null;
+    root.adoptedStyleSheets = [sheet, themeSheet];
+    frameArea = h("div", { class: "frames" });
+    root.appendChild(frameArea);
+    hoverFrame = createFrame();
+    buildMenu();
+    document.documentElement.appendChild(host);
+    updateMenu();
 
-    document.addEventListener("mousemove", surSurvol, true);
-    document.addEventListener("mouseout", surSortie, true);
-    document.addEventListener("mousedown", surAppui, true);
-    document.addEventListener("click", surClic, true);
-    document.addEventListener("keydown", surTouche, true);
-    idAnimation = requestAnimationFrame(boucle);
-    idRafraichir = setInterval(rafraichir, 1000);
-    signalerEtat();
-    charger(maSession);
+    document.addEventListener("mousemove", onHover, true);
+    document.addEventListener("mouseout", onLeave, true);
+    document.addEventListener("mousedown", onPress, true);
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("keydown", onKey, true);
+    animationId = requestAnimationFrame(loop);
+    refreshId = setInterval(refresh, 1000);
+    reportState();
+    load(mySession);
   }
 
-  function desactiver() {
-    if (!actif) return;
-    ecrire(); // les choix et réglages sont retrouvés à la prochaine activation
-    actif = false;
-    cancelAnimationFrame(idAnimation);
-    clearInterval(idRafraichir);
-    clearTimeout(idStatut);
-    document.removeEventListener("mousemove", surSurvol, true);
-    document.removeEventListener("mouseout", surSortie, true);
-    document.removeEventListener("mousedown", surAppui, true);
-    document.removeEventListener("click", surClic, true);
-    document.removeEventListener("keydown", surTouche, true);
-    hote.remove();
-    hote = racine = zoneCadres = menu = cadreSurvol = feuilleTheme = null;
-    enCapture = false;
+  function disable() {
+    if (!active) return;
+    write(); // Selections and settings are restored on the next activation.
+    active = false;
+    cancelAnimationFrame(animationId);
+    clearInterval(refreshId);
+    clearTimeout(statusId);
+    document.removeEventListener("mousemove", onHover, true);
+    document.removeEventListener("mouseout", onLeave, true);
+    document.removeEventListener("mousedown", onPress, true);
+    document.removeEventListener("click", onClick, true);
+    document.removeEventListener("keydown", onKey, true);
+    host.remove();
+    host = root = frameArea = menu = hoverFrame = themeSheet = null;
+    capturing = false;
     orientation = null;
-    for (const cle of Object.keys(ui)) delete ui[cle];
-    choix = [];
-    indexCouleur = 0;
-    survolBase = cible = null;
-    pile = [];
-    signalerEtat();
+    for (const key of Object.keys(ui)) delete ui[key];
+    selections = [];
+    colorIndex = 0;
+    hoverBase = target = null;
+    stack = [];
+    reportState();
   }
 
-  window.__surligneurElements = {
-    basculer: () => (actif ? desactiver() : activer()),
+  window.__pinlightElements = {
+    toggle: () => (active ? disable() : enable()),
   };
-  activer();
+  enable();
 })();
