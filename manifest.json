@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Pinlight",
+  "version": "1.5.3",
+  "description": "Met en surbrillance les éléments HTML au survol, les épingle au clic avec une couleur différente et affiche leur classe.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_title": "Activer / désactiver le surligneur"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
