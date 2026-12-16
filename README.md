@@ -1,5 +1,72 @@
-# pinlight
-Chrome extension to highlight HTML elements on hover, pin them on click in distinct colors, and show their class names. Supports bulk selection by class, selector export, screenshots, and a customizable floating menu.
+<p align="center">
+  <img src="icons/icon128.png" width="88" alt="Pinlight icon">
+</p>
 
-# description
-Pinlight is a Chrome extension for inspecting a page's HTML structure. Hover to highlight any element, click to pin it in its own color, and read its class name on the left edge of the outline. Use Shift+click or the "Same class" mode to highlight every element that shares a class. Copy the selectors, take a screenshot with the highlights, and place the control panel on any side of the screen.
+<h1 align="center">Pinlight</h1>
+
+<p align="center">
+  <b>Pin any element. See its class. In color.</b><br>
+  A Chrome extension that highlights HTML elements on hover, pins them on click,<br>
+  and shows their class name right on the outline.
+</p>
+
+<p align="center">
+  <img src="docs/pinlight-demo.gif" width="820" alt="Pinlight demo: hovering, pinning three elements in three colors, then highlighting every element of the same class">
+</p>
+
+## What it does
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/feature-pin.png" alt="Three pinned elements in three colors, a fourth one hovered"></td>
+    <td width="33%"><img src="docs/feature-same-class.png" alt="All thumbnails, card texts and buttons highlighted by class"></td>
+    <td width="33%"><img src="docs/feature-dimensions.png" alt="Labels showing class names and pixel dimensions"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Pin and compare</b><br>Hover to preview, click to pin. Every pinned element gets its own color and a label with its class.</td>
+    <td valign="top"><b>Select by class</b><br>Shift+click, or turn on <i>Same class</i>, to highlight every element that shares the class.</td>
+    <td valign="top"><b>Read the layout</b><br>Add pixel dimensions to the labels, then copy the selectors or take a screenshot.</td>
+  </tr>
+</table>
+
+## Three styles, four positions
+
+<p align="center">
+  <img src="docs/styles.png" width="900" alt="The Pinlight panel in Glass, Console and Brutalist styles">
+</p>
+
+Dock the panel at the top, bottom, left or right of the page. At the top or bottom it becomes a compact bar; it can also shrink to a single icon so the page stays clear.
+
+## Install
+
+1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extension folder.
+
+## Use
+
+Click the Pinlight icon in the toolbar to turn it on for the current tab. Click it again, or press <kbd>Esc</kbd>, to turn it off. Your selections and settings are kept and come back the next time you turn it on for that page.
+
+| Action | Shortcut |
+|---|---|
+| Pin or unpin the element under the cursor | Click |
+| Highlight every element of the same class | <kbd>Shift</kbd>+click |
+| Target the parent / go back to the child | <kbd>↑</kbd> / <kbd>↓</kbd> |
+| Pin the targeted element | <kbd>Enter</kbd> |
+| Normal page navigation (no hover, no pinning) | <kbd>N</kbd> |
+| Hide or show selections | <kbd>M</kbd> |
+| Same class mode | <kbd>G</kbd> |
+| Show or hide labels | <kbd>L</kbd> |
+| Undo last selection | <kbd>Z</kbd> |
+| Clear all | <kbd>Shift</kbd>+<kbd>X</kbd> |
+| Copy selectors | <kbd>C</kbd> |
+| Screenshot of the visible area | <kbd>P</kbd> |
+| Change style | <kbd>S</kbd> |
+| Quit | <kbd>Esc</kbd> |
+
+## Permissions
+
+- `activeTab` and `scripting`: run only on the tab where you click the icon.
+- `storage`: remember your settings and selections locally.
+
+Nothing is sent anywhere.
