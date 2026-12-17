@@ -914,8 +914,7 @@
     }
     .body { padding: 2px; }
     /* The title bar sits above the toolbar, in the bar as in the panel. */
-    .menu[data-o="h"] .body { flex-wrap: wrap; }
-    .menu[data-o="h"] .head { flex: 0 0 100%; }
+    .menu[data-o="h"] .body { flex-direction: column; align-items: stretch; }
     .menu[data-o="h"] .title, .menu[data-o="h"] .count { display: block; }
     .menu[data-pos="bottom"] .sub { bottom: calc(100% + 34px); }
     .menu[data-pos="bottom"] ~ .toast { bottom: 128px; }
@@ -940,6 +939,8 @@
       gap: 3px; min-width: 52px; padding: 4px 6px 3px;
     }
     .menu[data-o="h"] .item::before { grid-column: 1 / -1; width: 30px; height: 30px; }
+    .menu[data-o="h"] .quit { min-width: 0; align-content: center; }
+    .menu[data-o="h"] .quit .short { display: none; }
     .menu[data-o="h"] .item:hover:not(:disabled) { border-color: #fff #808080 #808080 #fff; }
     .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { background: #e9e7e1; border-color: #808080 #fff #fff #808080; }
     .menu[data-o="h"] .sep { width: 2px; margin: 3px 4px; border-inline-start: 1px solid #808080; border-inline-end: 1px solid #fff; }
@@ -986,9 +987,9 @@
     .menu[data-o="v"] .collapse { top: 2px; inset-inline-end: 5px; width: 17px; height: 13px; font-size: 9px; }
     .menu[data-o="v"] .sub { padding: 2px 10px 6px; }
     /* Top or bottom: the title strip, then a display and a row of buttons. */
-    .menu[data-o="h"] .body { flex-wrap: wrap; }
+    .menu[data-o="h"] .body { padding-top: 18px; }
     .menu[data-o="h"] .body::before {
-      content: "PINLIGHT"; flex: 0 0 100%; height: 13px; margin-bottom: 3px; text-align: center;
+      content: "PINLIGHT"; position: absolute; top: 2px; left: 5px; right: 5px; height: 13px; text-align: center;
       font-size: 9px; font-weight: 700; line-height: 13px; letter-spacing: 3px; color: #d5d7ea;
       background:
         linear-gradient(#d9bd72, #d9bd72) left 0 top 4px / calc(50% - 52px) 1px no-repeat,
@@ -1005,7 +1006,7 @@
       -webkit-mask: ${AMP_BARS}; mask: ${AMP_BARS};
     }
     .menu[data-o="h"] .count { display: block; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; text-shadow: 0 0 5px rgba(0, 224, 0, .6); }
-    .menu[data-o="h"] .content { flex: 1; row-gap: 3px; }
+    .menu[data-o="h"] .content { row-gap: 3px; }
     .menu[data-o="h"] .item, .collapse {
       height: 22px; padding: 0 8px; margin: 0 1px; color: #e2e4f5; background: linear-gradient(180deg, #70749a, #484b66);
       border: 1px solid; border-color: #aeb2d2 #12131b #12131b #aeb2d2;
@@ -1014,7 +1015,7 @@
     .menu[data-o="h"] .item:hover:not(:disabled), .collapse:hover { filter: brightness(1.15); }
     .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { background: #12131b; color: #00e000; border-color: #12131b #aeb2d2 #aeb2d2 #12131b; text-shadow: 0 0 6px #00e000; }
     .menu[data-o="h"] .sep { width: 5px; margin: 0; }
-    .menu[data-o="h"] .collapse { align-self: flex-end; width: 22px; padding: 0; margin-inline-start: 3px; }
+    .menu[data-o="h"] .collapse { width: 22px; padding: 0; margin-inline-start: 3px; }
     .menu[data-o="h"] .sub { padding: 10px; background: #000; border: 4px solid #2c2e41; outline: 1px solid #8d90ad; box-shadow: 0 10px 24px rgba(0, 0, 0, .7); }
     .sw { width: 12px; height: 12px; border-radius: 0; background: #000; border: 1px solid #00e000; }
     .sw::after { content: none; }
