@@ -11,7 +11,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/pinlight-demo.gif" width="820" alt="Pinlight demo: hovering, pinning three elements in three colors, then highlighting every element of the same class">
+  <img src="docs/pinlight-demo.gif" width="820" alt="Pinlight presentation: pinning elements in color, selecting a whole class, showing spacing, dimensions and text color, exporting selectors, then the 9 styles, 4 positions and 7 languages">
+</p>
+
+<p align="center">
+  <sub>Shown in the Brutalist style. <b>Spacing to nearby elements</b>, <b>Dimensions in pixels</b> and <b>Text color and size</b> are settings of the panel: turn each one on or off in <b>Settings</b>.<br>Spacing is on by default and also toggles with <kbd>D</kbd>.</sub>
 </p>
 
 ## What it does
@@ -20,20 +24,22 @@
   <tr>
     <td width="33%"><img src="docs/feature-pin.png" alt="Three pinned elements in three colors, a fourth one hovered"></td>
     <td width="33%"><img src="docs/feature-same-class.png" alt="All thumbnails, card texts and buttons highlighted by class"></td>
-    <td width="33%"><img src="docs/feature-dimensions.png" alt="Labels showing class names and pixel dimensions"></td>
+    <td width="33%"><img src="docs/feature-dimensions.png" alt="Labels showing class names, pixel dimensions, text color and font size"></td>
   </tr>
   <tr>
     <td valign="top"><b>Pin and compare</b><br>Hover to preview, click to pin. Every pinned element gets its own color and a label with its class.</td>
     <td valign="top"><b>Select by class</b><br>Shift+click, or turn on <i>Same class</i>, to highlight every element that shares the class.</td>
-    <td valign="top"><b>Read the layout</b><br>Add pixel dimensions to the labels, then copy the selectors or take a screenshot.</td>
+    <td valign="top"><b>Read the layout</b><br>Add pixel dimensions, text color and font size to the labels, then copy the selectors or take a screenshot.</td>
   </tr>
 </table>
 
 ## Nine styles, four positions
 
 <p align="center">
-  <img src="docs/styles.png" width="900" alt="The Pinlight panel in Glass, Console and Brutalist styles">
+  <img src="docs/styles.png" width="900" alt="The Pinlight panel in its nine styles: Glass, Console, Brutalist, Luna, Archiver, Amp, Blueprint, Papier and Clay">
 </p>
+
+The three original styles, Glass, Console and Brutalist, are joined by six new ones: Luna, Archiver, Amp, Blueprint, Papier and Clay. Pick one with **Style** in the settings, or press <kbd>S</kbd> to cycle through them.
 
 Dock the panel at the top, bottom, left or right of the page. At the top or bottom it becomes a compact bar; it can also shrink to a single icon so the page stays clear.
 
