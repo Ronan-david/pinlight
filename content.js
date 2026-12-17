@@ -158,6 +158,20 @@
     return { frame, label, name, swatch, text, gaps: null, measure: null };
   }
 
+  // Positions of an element's visible children, shared by all measurements of one frame:
+  // the elements of a same-class group often have the same parent.
+  let childRects = new Map();
+  function rectsOfChildren(parent) {
+    let rects = childRects.get(parent);
+    if (!rects) {
+      rects = [...parent.children]
+        .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+        .filter(({ rect }) => rect.width && rect.height);
+      childRects.set(parent, rects);
+    }
+    return rects;
+  }
+
   const OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" };
 
   // Distance from each side of an element to the nearest sibling on that side, or to the
@@ -168,17 +182,15 @@
     let sides = Object.keys(OPPOSITE);
     for (let n = el; sides.length && n.parentElement; n = n.parentElement) {
       const parent = n.parentElement.getBoundingClientRect();
-      const siblings = [...n.parentElement.children]
-        .filter((s) => s !== n)
-        .map((s) => s.getBoundingClientRect())
-        .filter((s) => s.width && s.height);
+      const siblings = rectsOfChildren(n.parentElement);
       sides = sides.filter((side) => {
         const vertical = side === "top" || side === "bottom";
         const [from, to] = vertical ? ["left", "right"] : ["top", "bottom"];
         const distance = (edge) =>
           side === "top" || side === "left" ? r[side] - edge : edge - r[side];
         let nearest = null;
-        for (const s of siblings) {
+        for (const { el: sibling, rect: s } of siblings) {
+          if (sibling === n) continue;
           const size = distance(s[OPPOSITE[side]]);
           const start = Math.max(r[from], s[from]) - r[from];
           const end = Math.min(r[to], s[to]) - r[from];
@@ -216,7 +228,8 @@
 
   // Measurements are too expensive for every frame: reuse them for a short time.
   // They are relative to the element, so they remain correct while scrolling.
-  function measurements(c, el, r, spacing) {
+  function measurements(c, el, r) {
+    const spacing = settings.spacing && settings.labels; // Hidden together with the labels.
     const now = performance.now();
     const m = c.measure;
     if (!m || m.el !== el || m.spacing !== spacing || m.textInfo !== settings.textInfo || now - m.time > MEASURE_DELAY) {
@@ -266,7 +279,7 @@
     }
   }
 
-  function placeFrame(c, el, color, pinned, spacing) {
+  function placeFrame(c, el, color, pinned) {
     const r = el.getBoundingClientRect();
     const offscreen =
       r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth;
@@ -290,8 +303,8 @@
     // Place the label on the top-left edge, inside the overlay if the element
     // touches the top of the viewport.
     const above = r.top >= 20;
-    const { gaps, text } = measurements(c, el, r, spacing);
-    placeGaps(c, r, color, gaps, settings.labels && above);
+    const { gaps, text } = measurements(c, el, r);
+    placeGaps(c, r, color, gaps, above);
     if (!settings.labels) {
       c.label.style.display = "none";
       return;
@@ -311,18 +324,18 @@
 
   // Recalculate positions every frame to follow scrolling, resizing, and layout changes.
   function loop() {
+    childRects = new Map();
     const hovered = !capturing && !settings.navigation && target && target.isConnected ? target : null;
     for (const c of selections) {
       const color = colorOf(c.color);
       c.frames.forEach((frame, i) => {
         const el = c.elements[i];
         if (settings.hidden || !el || !el.isConnected) frame.frame.style.display = "none";
-        // In a same-class group, only the hovered element shows its spacing.
-        else placeFrame(frame, el, color, true, settings.spacing && (c.mode === "element" || el === hovered));
+        else placeFrame(frame, el, color, true);
       });
     }
     if (hovered && !selectionContaining(hovered)) {
-      placeFrame(hoverFrame, hovered, colorOf(colorIndex), false, settings.spacing);
+      placeFrame(hoverFrame, hovered, colorOf(colorIndex), false);
     }
     else hoverFrame.frame.style.display = "none";
     animationId = requestAnimationFrame(loop);
@@ -1217,7 +1230,8 @@
       hoverBase = target = null;
       stack = [];
     }
-    if (name === "textInfo" && settings.textInfo) settings.labels = true; // Shown in the label.
+    // Spacing and text information are only visible with the labels.
+    if ((name === "spacing" || name === "textInfo") && settings[name]) settings.labels = true;
     if (name === "sameClass" && convertSelections(settings.sameClass)) {
       showStatus(settings.sameClass ? texts.expanded : texts.reduced);
     }
