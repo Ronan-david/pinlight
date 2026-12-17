@@ -14,6 +14,7 @@
     "#808000", "#469990",
   ];
   const MAX_GROUP = 300; // Maximum highlighted elements for one class.
+  const MEASURE_DELAY = 100; // Milliseconds between two measurements of spacing and text.
   const MAX_RETRIES = 15; // Seconds to wait for a missing element before giving up.
   const SETTINGS_KEY = "pinlight:settings";
   const SELECTIONS_KEY = "pinlight:selections:" + location.origin + location.pathname;
@@ -24,6 +25,8 @@
     labels: true, // Labels are visible.
     content: "class", // "class" or "full" (tag + id + class).
     dimensions: false, // Show dimensions in pixels in the label.
+    spacing: true, // Show distances to the surrounding elements.
+    textInfo: true, // Show font size and text color in the label of text elements.
     thickness: 2, // Outline thickness in pixels.
     opacity: 18, // Colored background opacity, in percent.
     collapsed: false, // Collapse the menu to its icon.
@@ -146,13 +149,124 @@
   // --------------------------------------------------------------- Overlays
 
   function createFrame() {
-    const label = h("div", { class: "label" });
+    const name = h("span");
+    const swatch = h("i", { class: "swatch" });
+    const text = h("span");
+    const label = h("div", { class: "label" }, name, swatch, text);
     const frame = h("div", { class: "frame" }, label);
     frameArea.appendChild(frame);
-    return { frame, label };
+    return { frame, label, name, swatch, text, gaps: null, measure: null };
   }
 
-  function placeFrame(c, el, color, pinned) {
+  const OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" };
+
+  // Distance from each side of an element to the nearest sibling on that side, or to the
+  // edge of the parent. If the element touches that edge, continue with the next ancestor.
+  // "start" and "end" delimit the part of the side that faces the neighbor.
+  function measureGaps(el, r) {
+    const gaps = {};
+    let sides = Object.keys(OPPOSITE);
+    for (let n = el; sides.length && n.parentElement; n = n.parentElement) {
+      const parent = n.parentElement.getBoundingClientRect();
+      const siblings = [...n.parentElement.children]
+        .filter((s) => s !== n)
+        .map((s) => s.getBoundingClientRect())
+        .filter((s) => s.width && s.height);
+      sides = sides.filter((side) => {
+        const vertical = side === "top" || side === "bottom";
+        const [from, to] = vertical ? ["left", "right"] : ["top", "bottom"];
+        const distance = (edge) =>
+          side === "top" || side === "left" ? r[side] - edge : edge - r[side];
+        let nearest = null;
+        for (const s of siblings) {
+          const size = distance(s[OPPOSITE[side]]);
+          const start = Math.max(r[from], s[from]) - r[from];
+          const end = Math.min(r[to], s[to]) - r[from];
+          if (size > -0.5 && end > start && (!nearest || size < nearest.size)) nearest = { size, start, end };
+        }
+        if (!nearest) {
+          const size = distance(parent[side]);
+          if (!parent.width || !parent.height || size < 0.5) return true;
+          nearest = { size, start: 0, end: r[to] - r[from] };
+        }
+        if (nearest.size >= 0.5) gaps[side] = nearest;
+        return false;
+      });
+    }
+    return gaps;
+  }
+
+  // "rgb(…)" colors become hexadecimal; other formats (oklch, etc.) are shown as they are.
+  function formatColor(color) {
+    const m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(color);
+    if (!m) return color;
+    const hex = "#" + m.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, "0")).join("");
+    return m[4] === undefined ? hex : `${hex} ${Math.round(m[4] * 100)}%`;
+  }
+
+  // Font size and color of an element that directly contains text, otherwise null.
+  function measureText(el) {
+    const hasText =
+      /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ||
+      [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+    if (!hasText) return null;
+    const style = getComputedStyle(el);
+    return { size: Math.round(parseFloat(style.fontSize) * 100) / 100 + "px", color: style.color };
+  }
+
+  // Measurements are too expensive for every frame: reuse them for a short time.
+  // They are relative to the element, so they remain correct while scrolling.
+  function measurements(c, el, r, spacing) {
+    const now = performance.now();
+    const m = c.measure;
+    if (!m || m.el !== el || m.spacing !== spacing || m.textInfo !== settings.textInfo || now - m.time > MEASURE_DELAY) {
+      c.measure = {
+        el, spacing, textInfo: settings.textInfo, time: now,
+        gaps: spacing ? measureGaps(el, r) : {},
+        text: settings.textInfo ? measureText(el) : null,
+      };
+    }
+    return c.measure;
+  }
+
+  function placeGaps(c, r, color, gaps, labelAbove) {
+    if (!c.gaps) {
+      if (!Object.keys(gaps).length) return;
+      c.gaps = {};
+      for (const side of Object.keys(OPPOSITE)) {
+        const value = h("span");
+        const line = h("div", { class: "gap " + side }, value);
+        c.frame.prepend(line); // Below the label.
+        c.gaps[side] = { line, value };
+      }
+    }
+    const e = settings.thickness;
+    for (const [side, { line, value }] of Object.entries(c.gaps)) {
+      const gap = gaps[side];
+      const vertical = side === "top" || side === "bottom";
+      // Center the line on the visible part of the side.
+      const offset = vertical ? r.left : r.top;
+      const start = gap ? Math.max(gap.start, -offset) : 0;
+      const end = gap ? Math.min(gap.end, (vertical ? innerWidth : innerHeight) - offset) : 0;
+      if (end <= start) {
+        line.style.display = "none";
+        continue;
+      }
+      Object.assign(line.style, {
+        display: "block",
+        color,
+        [vertical ? "left" : "top"]: (start + end) / 2 - 3.5 - e + "px",
+        [vertical ? "height" : "width"]: gap.size + "px",
+        // Positions are relative to the inside of the outline.
+        [OPPOSITE[side]]: `calc(100% + ${e}px)`,
+      });
+      // Keep the top value above the label.
+      if (side === "top") value.style.bottom = Math.max(gap.size / 2 - 8, labelAbove ? 20 : -Infinity) + "px";
+      value.textContent = Math.round(gap.size) + "px";
+    }
+  }
+
+  function placeFrame(c, el, color, pinned, spacing) {
     const r = el.getBoundingClientRect();
     const offscreen =
       r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth;
@@ -173,13 +287,15 @@
       borderStyle: pinned ? "solid" : "dashed",
       backgroundColor: `color-mix(in srgb, ${color} ${bg}%, transparent)`,
     });
+    // Place the label on the top-left edge, inside the overlay if the element
+    // touches the top of the viewport.
+    const above = r.top >= 20;
+    const { gaps, text } = measurements(c, el, r, spacing);
+    placeGaps(c, r, color, gaps, settings.labels && above);
     if (!settings.labels) {
       c.label.style.display = "none";
       return;
     }
-    // Place the label on the top-left edge, inside the overlay if the element
-    // touches the top of the viewport.
-    const above = r.top >= 20;
     Object.assign(c.label.style, {
       display: "block",
       left: -e + "px",
@@ -187,22 +303,27 @@
       top: above ? "" : -e + "px",
       backgroundColor: color,
     });
-    c.label.textContent = labelText(el, r);
+    c.name.textContent = labelText(el, r);
+    c.swatch.style.display = text ? "" : "none";
+    c.swatch.style.backgroundColor = text ? text.color : "";
+    c.text.textContent = text ? `${formatColor(text.color)}  ${text.size}` : "";
   }
 
   // Recalculate positions every frame to follow scrolling, resizing, and layout changes.
   function loop() {
+    const hovered = !capturing && !settings.navigation && target && target.isConnected ? target : null;
     for (const c of selections) {
       const color = colorOf(c.color);
       c.frames.forEach((frame, i) => {
         const el = c.elements[i];
         if (settings.hidden || !el || !el.isConnected) frame.frame.style.display = "none";
-        else placeFrame(frame, el, color, true);
+        // In a same-class group, only the hovered element shows its spacing.
+        else placeFrame(frame, el, color, true, settings.spacing && (c.mode === "element" || el === hovered));
       });
     }
-    const hoverVisible =
-      !capturing && !settings.navigation && target && target.isConnected && !selectionContaining(target);
-    if (hoverVisible) placeFrame(hoverFrame, target, colorOf(colorIndex), false);
+    if (hovered && !selectionContaining(hovered)) {
+      placeFrame(hoverFrame, hovered, colorOf(colorIndex), false, settings.spacing);
+    }
     else hoverFrame.frame.style.display = "none";
     animationId = requestAnimationFrame(loop);
   }
@@ -421,6 +542,24 @@
       font: 600 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       white-space: pre; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
     }
+    .swatch {
+      display: inline-block; width: 9px; height: 9px; margin: 0 5px 0 10px;
+      border-radius: 2px; box-shadow: 0 0 0 1px #fff;
+    }
+    /* Distance to a neighbor: a line with end caps, and its value. */
+    .gap {
+      position: absolute; box-sizing: border-box; border: 0 solid;
+      background: linear-gradient(currentColor, currentColor) center no-repeat;
+    }
+    .gap.top, .gap.bottom { width: 7px; border-block-width: 1px; background-size: 1px 100%; }
+    .gap.left, .gap.right { height: 7px; border-inline-width: 1px; background-size: 100% 1px; }
+    .gap span {
+      position: absolute; padding: 0 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px;
+      font: 600 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap;
+    }
+    .gap.top span, .gap.bottom span { left: calc(100% + 2px); }
+    .gap.bottom span { top: calc(50% - 8px); }
+    .gap.left span, .gap.right span { top: calc(100% + 1px); left: 50%; transform: translateX(-50%); }
 
     .menu { position: fixed; pointer-events: auto; }
     .menu, .menu *, .toast { box-sizing: border-box; }
@@ -699,11 +838,14 @@
       positions: { top: "Top", bottom: "Bottom", left: "Left", right: "Right" },
       label: "Label", labelClass: "Class only", labelFull: "Tag + ID + class",
       dimensions: "Dimensions in pixels", labels: "Show labels",
+      spacing: "Spacing to nearby elements", textInfo: "Text color and size",
       thickness: "Outline thickness", opacity: "Background opacity",
       helpArrows: "target parent / return to child",
       helpEnter: "pin the targeted element",
       helpShiftClick: "all elements with the same class",
       helpLabels: "show / hide labels",
+      helpSpacing: "show / hide spacing",
+      helpText: "show / hide text color and size",
       helpStyle: "change style",
       helpQuit: "quit (selections are kept)",
       expanded: "Selections expanded to the whole class",
@@ -753,11 +895,14 @@
       positions: { top: "Haut", bottom: "Bas", left: "Gauche", right: "Droite" },
       label: "Étiquette", labelClass: "Classe seule", labelFull: "Balise + ID + classe",
       dimensions: "Dimensions en pixels", labels: "Afficher les étiquettes",
+      spacing: "Espacements avec les voisins", textInfo: "Couleur et taille du texte",
       thickness: "Épaisseur du contour", opacity: "Opacité du fond",
       helpArrows: "cibler le parent / revenir à l’enfant",
       helpEnter: "épingler l’élément ciblé",
       helpShiftClick: "tous les éléments de même classe",
       helpLabels: "afficher / masquer les étiquettes",
+      helpSpacing: "afficher / masquer les espacements",
+      helpText: "afficher / masquer la couleur et la taille du texte",
       helpStyle: "changer de style",
       helpQuit: "quitter (sélections conservées)",
       expanded: "Sélections étendues à toute la classe",
@@ -807,11 +952,14 @@
       positions: { top: "Arriba", bottom: "Abajo", left: "Izq.", right: "Der." },
       label: "Etiqueta", labelClass: "Solo la clase", labelFull: "Elemento + ID + clase",
       dimensions: "Dimensiones en píxeles", labels: "Mostrar etiquetas",
+      spacing: "Espaciado con los vecinos", textInfo: "Color y tamaño del texto",
       thickness: "Grosor del contorno", opacity: "Opacidad del fondo",
       helpArrows: "ir al elemento padre / volver al hijo",
       helpEnter: "fijar el elemento señalado",
       helpShiftClick: "todos los elementos de la misma clase",
       helpLabels: "mostrar / ocultar etiquetas",
+      helpSpacing: "mostrar / ocultar el espaciado",
+      helpText: "mostrar / ocultar el color y el tamaño del texto",
       helpStyle: "cambiar de estilo",
       helpQuit: "salir (se conservan las selecciones)",
       expanded: "Selecciones ampliadas a toda la clase",
@@ -861,11 +1009,14 @@
       positions: { top: "Oben", bottom: "Unten", left: "Links", right: "Rechts" },
       label: "Beschriftung", labelClass: "Nur Klasse", labelFull: "Tag + ID + Klasse",
       dimensions: "Abmessungen in Pixeln", labels: "Beschriftungen anzeigen",
+      spacing: "Abstände zu Nachbarn", textInfo: "Textfarbe und -größe",
       thickness: "Rahmenstärke", opacity: "Hintergrunddeckkraft",
       helpArrows: "Elternelement / zurück zum Kindelement",
       helpEnter: "anvisiertes Element anheften",
       helpShiftClick: "alle Elemente mit derselben Klasse",
       helpLabels: "Beschriftungen ein-/ausblenden",
+      helpSpacing: "Abstände ein-/ausblenden",
+      helpText: "Textfarbe und -größe ein-/ausblenden",
       helpStyle: "Stil wechseln",
       helpQuit: "beenden (Auswahl bleibt erhalten)",
       expanded: "Auswahl auf die gesamte Klasse erweitert",
@@ -915,11 +1066,14 @@
       positions: { top: "أعلى", bottom: "أسفل", left: "يسار", right: "يمين" },
       label: "التسمية", labelClass: "الفئة فقط", labelFull: "الوسم + المعرّف + الفئة",
       dimensions: "الأبعاد بالبكسل", labels: "إظهار التسميات",
+      spacing: "المسافات مع العناصر المجاورة", textInfo: "لون النص وحجمه",
       thickness: "سُمك الإطار", opacity: "عتامة الخلفية",
       helpArrows: "استهداف العنصر الأب / العودة إلى الابن",
       helpEnter: "تثبيت العنصر المستهدف",
       helpShiftClick: "جميع العناصر من الفئة نفسها",
       helpLabels: "إظهار / إخفاء التسميات",
+      helpSpacing: "إظهار / إخفاء المسافات",
+      helpText: "إظهار / إخفاء لون النص وحجمه",
       helpStyle: "تغيير النمط",
       helpQuit: "إنهاء (مع الاحتفاظ بالتحديدات)",
       expanded: "تم توسيع التحديدات لتشمل الفئة بأكملها",
@@ -969,11 +1123,14 @@
       positions: { top: "顶部", bottom: "底部", left: "左侧", right: "右侧" },
       label: "标签", labelClass: "仅类名", labelFull: "标签名 + ID + 类名",
       dimensions: "尺寸（像素）", labels: "显示标签",
+      spacing: "与相邻元素的间距", textInfo: "文字颜色和字号",
       thickness: "边框粗细", opacity: "背景不透明度",
       helpArrows: "定位到父元素 / 返回子元素",
       helpEnter: "固定当前目标元素",
       helpShiftClick: "所有类名相同的元素",
       helpLabels: "显示 / 隐藏标签",
+      helpSpacing: "显示 / 隐藏间距",
+      helpText: "显示 / 隐藏文字颜色和字号",
       helpStyle: "切换样式",
       helpQuit: "退出（保留选中项）",
       expanded: "选中项已扩展到整个类",
@@ -1023,11 +1180,14 @@
       positions: { top: "上", bottom: "下", left: "左", right: "右" },
       label: "ラベル", labelClass: "クラスのみ", labelFull: "タグ + ID + クラス",
       dimensions: "サイズ（ピクセル）", labels: "ラベルを表示",
+      spacing: "隣接要素との間隔", textInfo: "文字の色とサイズ",
       thickness: "枠線の太さ", opacity: "背景の不透明度",
       helpArrows: "親要素を対象にする / 子要素に戻る",
       helpEnter: "対象の要素を固定",
       helpShiftClick: "同じクラスのすべての要素",
       helpLabels: "ラベルの表示 / 非表示",
+      helpSpacing: "間隔の表示 / 非表示",
+      helpText: "文字の色とサイズの表示 / 非表示",
       helpStyle: "スタイルを変更",
       helpQuit: "終了（選択は保持されます）",
       expanded: "選択をクラス全体に広げました",
@@ -1057,6 +1217,7 @@
       hoverBase = target = null;
       stack = [];
     }
+    if (name === "textInfo" && settings.textInfo) settings.labels = true; // Shown in the label.
     if (name === "sameClass" && convertSelections(settings.sameClass)) {
       showStatus(settings.sameClass ? texts.expanded : texts.reduced);
     }
@@ -1376,6 +1537,8 @@
       type: "checkbox",
       on: { change: () => { settings.labels = ui.labels.checked; save(); } },
     });
+    ui.spacing = h("input", { type: "checkbox", on: { change: () => toggleSetting("spacing") } });
+    ui.textInfo = h("input", { type: "checkbox", on: { change: () => toggleSetting("textInfo") } });
     ui.thicknessValue = h("output");
     ui.thickness = h("input", {
       type: "range", min: "1", max: "6", step: "1",
@@ -1394,6 +1557,8 @@
       [texts.enter, texts.helpEnter],
       [texts.shiftClick, texts.helpShiftClick],
       ["L", texts.helpLabels],
+      ["D", texts.helpSpacing],
+      ["T", texts.helpText],
       ["S", texts.helpStyle],
       ["Esc", texts.helpQuit],
     ].forEach(([shortcut, effect]) =>
@@ -1405,6 +1570,8 @@
       h("div", { class: "field" }, h("span", { text: texts.videoFormat }), ui.segVideo),
       field(texts.label, ui.content),
       field(texts.dimensions, ui.dimensions),
+      field(texts.spacing, ui.spacing),
+      field(texts.textInfo, ui.textInfo),
       field(texts.labels, ui.labels),
       field(texts.thickness, ui.thickness, ui.thicknessValue),
       field(texts.opacity, ui.opacity, ui.opacityValue),
@@ -1526,6 +1693,8 @@
     }
     ui.content.value = settings.content;
     ui.dimensions.checked = settings.dimensions;
+    ui.spacing.checked = settings.spacing;
+    ui.textInfo.checked = settings.textInfo;
     ui.labels.checked = settings.labels;
     ui.thickness.value = settings.thickness;
     ui.thicknessValue.textContent = settings.thickness + " px";
@@ -1633,6 +1802,8 @@
       case "m": toggleSetting("hidden"); break;
       case "g": toggleSetting("sameClass"); break;
       case "l": toggleSetting("labels"); break;
+      case "d": toggleSetting("spacing"); break;
+      case "t": toggleSetting("textInfo"); break;
       case "z": undoLast(); break;
       case "c": copySelectors(); break;
       case "s": nextTheme(); break;

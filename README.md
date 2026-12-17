@@ -37,6 +37,20 @@
 
 Dock the panel at the top, bottom, left or right of the page. At the top or bottom it becomes a compact bar; it can also shrink to a single icon so the page stays clear.
 
+## Languages
+
+The panel is available in 7 languages. English is the default; switch at any time with **Language** in the panel.
+
+| Code | Language |
+|---|---|
+| EN | English |
+| FR | Français (French) |
+| ES | Español (Spanish) |
+| DE | Deutsch (German) |
+| AR | العربية (Arabic, right-to-left layout) |
+| ZH | 简体中文 (Simplified Chinese) |
+| JA | 日本語 (Japanese) |
+
 ## Install
 
 1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it.
@@ -57,6 +71,8 @@ Click the Pinlight icon in the toolbar to turn it on for the current tab. Click 
 | Hide or show selections | <kbd>M</kbd> |
 | Same class mode | <kbd>G</kbd> |
 | Show or hide labels | <kbd>L</kbd> |
+| Show or hide the spacing to nearby elements | <kbd>D</kbd> |
+| Show or hide text color and font size | <kbd>T</kbd> |
 | Undo last selection | <kbd>Z</kbd> |
 | Clear all | <kbd>Shift</kbd>+<kbd>X</kbd> |
 | Copy selectors | <kbd>C</kbd> |
