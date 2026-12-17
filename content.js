@@ -1400,6 +1400,17 @@
     toggleElement(el, settings.sameClass || e.shiftKey);
   }
 
+  // Key used for shortcuts. Latin layouts (QWERTY, AZERTY, etc.) use the typed letter.
+  // Other scripts (Arabic, Cyrillic, etc.) have no such letter: use the physical key.
+  function shortcutKey(e) {
+    if (e.key.length !== 1) return e.key;
+    const physical = /^Key([A-Z])$/.exec(e.code);
+    if (physical && /[^\x00-\x7f]/.test(e.key) && !/\p{Script=Latin}/u.test(e.key)) {
+      return physical[1].toLowerCase();
+    }
+    return e.key.toLowerCase();
+  }
+
   function onKey(e) {
     // When focus is on a menu field (list, slider, checkbox), the keyboard
     // belongs to that field; shortcuts remain active on regular buttons.
@@ -1425,7 +1436,7 @@
 
     const selection = !settings.navigation && target;
     let handled = true;
-    switch (e.key.length === 1 ? e.key.toLowerCase() : e.key) {
+    switch (shortcutKey(e)) {
       case "n": toggleSetting("navigation"); break;
       case "m": toggleSetting("hidden"); break;
       case "g": toggleSetting("sameClass"); break;
