@@ -19,7 +19,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   // The page script reports its state, which is shown as a badge on the icon.
   if (message?.type === "pinlight-state") {
     const tabId = sender.tab.id;
-    chrome.action.setBadgeText({ tabId, text: message.active ? "ON" : "" });
+    chrome.action.setBadgeText({ tabId, text: message.recording ? "REC" : message.active ? "ON" : "" });
+    // While recording, the icon tooltip shows the stop key.
+    chrome.action.setTitle({
+      tabId, title: message.recording || chrome.runtime.getManifest().action.default_title,
+    });
     chrome.action.setBadgeBackgroundColor({ tabId, color: "#e6194b" });
     return;
   }

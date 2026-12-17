@@ -30,6 +30,7 @@
     theme: "glass", // Menu style: "glass", "console", or "brutalist".
     position: "bottom", // Menu position: "top", "bottom", "left", or "right".
     language: "en", // Menu language: a key of LANGUAGES.
+    videoFormat: "mp4", // A key of VIDEO_TYPES.
   };
 
   // -------------------------------------------------------------------- State
@@ -49,6 +50,7 @@
   let themeSheet = null;
   let appliedTheme = null;
   let capturing = false;
+  let recording = null; // Current video: { stream, recorder, title }.
   let orientation = null; // "h" (top/bottom bar) or "v" (left/right panel).
   let opened = { list: false, settings: false }; // Expanded menu sections.
   const ui = {};
@@ -241,6 +243,7 @@
   // Every second, find elements recreated by the page, update same-class groups,
   // and discard elements that have disappeared.
   function refresh() {
+    showStopHint();
     let change = false;
     selections = selections.filter((c) => {
       if (c.mode === "element" && c.elements[0] && c.elements[0].isConnected) return true;
@@ -654,6 +657,12 @@
   };
   const THEME_ORDER = Object.keys(THEMES);
   const POSITIONS = ["top", "bottom", "left", "right"];
+  // Video formats: MIME types to try, in order of preference.
+  const VIDEO_TYPES = {
+    mp4: ["video/mp4;codecs=avc1", "video/mp4"],
+    webm: ["video/webm;codecs=vp9", "video/webm"],
+  };
+  const STOP_KEY = "V";
   // Menu languages: code shown on the button. Each one needs an entry in TEXTS.
   const LANGUAGES = { en: "EN", fr: "FR", es: "ES", de: "DE", ar: "AR", zh: "ZH", ja: "JA" };
 
@@ -705,6 +714,15 @@
       copied: (n) => `${n} selector${n === 1 ? "" : "s"} copied`,
       captureFailed: "Capture failed: click the extension icon again",
       captured: "Capture saved to Downloads",
+      video: "Record video", videoShort: "Record",
+      videoTip: "Record this tab without sound or this menu; while recording, the stop key is shown in the tab title",
+      videoFormat: "Video format",
+      countdown: (n, k) => `Recording in ${n}… Press ${k} to stop`,
+      stopHint: (k) => `${k} to stop`,
+      recorded: (f) => `${f} video saved to Downloads`,
+      videoCancelled: "Recording cancelled",
+      videoUnavailable: "Video is not available on this page (HTTPS required)",
+      videoFailed: "Recording failed",
     },
     fr: {
       name: "Français", lang: "fr", dir: "ltr",
@@ -750,6 +768,15 @@
       copied: (n) => `${n} sélecteur${n < 2 ? " copié" : "s copiés"}`,
       captureFailed: "Échec de la capture : cliquez à nouveau sur l’icône de l’extension",
       captured: "Capture enregistrée dans Téléchargements",
+      video: "Enregistrer une vidéo", videoShort: "Vidéo",
+      videoTip: "Enregistrer cet onglet sans le son ni ce menu ; pendant l’enregistrement, la touche d’arrêt s’affiche dans le titre de l’onglet",
+      videoFormat: "Format vidéo",
+      countdown: (n, k) => `Enregistrement dans ${n}… Touche ${k} pour arrêter`,
+      stopHint: (k) => `${k} pour arrêter`,
+      recorded: (f) => `Vidéo ${f} enregistrée dans Téléchargements`,
+      videoCancelled: "Enregistrement annulé",
+      videoUnavailable: "Vidéo indisponible sur cette page (HTTPS requis)",
+      videoFailed: "Échec de l’enregistrement",
     },
     es: {
       name: "Español", lang: "es", dir: "ltr",
@@ -795,6 +822,15 @@
       copied: (n) => `${n} ${n === 1 ? "selector copiado" : "selectores copiados"}`,
       captureFailed: "Error en la captura: vuelve a hacer clic en el icono de la extensión",
       captured: "Captura guardada en Descargas",
+      video: "Grabar vídeo", videoShort: "Grabar",
+      videoTip: "Grabar esta pestaña sin sonido ni este menú; durante la grabación, la tecla para detener aparece en el título de la pestaña",
+      videoFormat: "Formato de vídeo",
+      countdown: (n, k) => `Grabación en ${n}… Pulsa ${k} para detener`,
+      stopHint: (k) => `${k} para detener`,
+      recorded: (f) => `Vídeo ${f} guardado en Descargas`,
+      videoCancelled: "Grabación cancelada",
+      videoUnavailable: "Vídeo no disponible en esta página (requiere HTTPS)",
+      videoFailed: "Error en la grabación",
     },
     de: {
       name: "Deutsch", lang: "de", dir: "ltr",
@@ -840,6 +876,15 @@
       copied: (n) => `${n} ${n === 1 ? "Selektor" : "Selektoren"} kopiert`,
       captureFailed: "Screenshot fehlgeschlagen: Klicke erneut auf das Erweiterungssymbol",
       captured: "Screenshot unter „Downloads“ gespeichert",
+      video: "Video aufnehmen", videoShort: "Video",
+      videoTip: "Diesen Tab ohne Ton und ohne dieses Menü aufnehmen; während der Aufnahme steht die Stopptaste im Tab-Titel",
+      videoFormat: "Videoformat",
+      countdown: (n, k) => `Aufnahme in ${n}… ${k} drücken zum Stoppen`,
+      stopHint: (k) => `${k} zum Stoppen`,
+      recorded: (f) => `${f}-Video unter „Downloads“ gespeichert`,
+      videoCancelled: "Aufnahme abgebrochen",
+      videoUnavailable: "Video auf dieser Seite nicht verfügbar (HTTPS erforderlich)",
+      videoFailed: "Aufnahme fehlgeschlagen",
     },
     ar: {
       name: "العربية", lang: "ar", dir: "rtl",
@@ -885,6 +930,15 @@
       copied: (n) => `عدد المحددات المنسوخة: ${n}`,
       captureFailed: "فشل الالتقاط: انقر على أيقونة الإضافة مرة أخرى",
       captured: "تم حفظ اللقطة في التنزيلات",
+      video: "تسجيل فيديو", videoShort: "فيديو",
+      videoTip: "تسجيل علامة التبويب هذه من دون صوت ومن دون هذه القائمة؛ أثناء التسجيل يظهر مفتاح الإيقاف في عنوان علامة التبويب",
+      videoFormat: "تنسيق الفيديو",
+      countdown: (n, k) => `يبدأ التسجيل بعد ${n}… اضغط ${k} للإيقاف`,
+      stopHint: (k) => `${k} للإيقاف`,
+      recorded: (f) => `تم حفظ فيديو ${f} في التنزيلات`,
+      videoCancelled: "تم إلغاء التسجيل",
+      videoUnavailable: "الفيديو غير متاح في هذه الصفحة (يتطلب HTTPS)",
+      videoFailed: "فشل التسجيل",
     },
     zh: {
       name: "简体中文", lang: "zh-CN", dir: "ltr",
@@ -930,6 +984,15 @@
       copied: (n) => `已复制 ${n} 个选择器`,
       captureFailed: "截图失败：请再次点击扩展程序图标",
       captured: "截图已保存到下载文件夹",
+      video: "录制视频", videoShort: "录制",
+      videoTip: "录制此标签页，不含声音和此菜单；录制期间，停止按键会显示在标签页标题中",
+      videoFormat: "视频格式",
+      countdown: (n, k) => `${n} 秒后开始录制… 按 ${k} 停止`,
+      stopHint: (k) => `按 ${k} 停止`,
+      recorded: (f) => `${f} 视频已保存到下载文件夹`,
+      videoCancelled: "录制已取消",
+      videoUnavailable: "此页面无法录制视频（需要 HTTPS）",
+      videoFailed: "录制失败",
     },
     ja: {
       name: "日本語", lang: "ja", dir: "ltr",
@@ -975,6 +1038,15 @@
       copied: (n) => `${n} 個のセレクターをコピーしました`,
       captureFailed: "撮影に失敗しました。拡張機能のアイコンをもう一度クリックしてください",
       captured: "スクリーンショットをダウンロードに保存しました",
+      video: "動画を録画", videoShort: "録画",
+      videoTip: "このタブを音声とこのメニューなしで録画します。録画中は停止キーがタブのタイトルに表示されます",
+      videoFormat: "動画形式",
+      countdown: (n, k) => `${n} 秒後に録画開始… ${k} キーで停止`,
+      stopHint: (k) => `${k} キーで停止`,
+      recorded: (f) => `${f} 動画をダウンロードに保存しました`,
+      videoCancelled: "録画をキャンセルしました",
+      videoUnavailable: "このページでは録画できません（HTTPS が必要です）",
+      videoFailed: "録画に失敗しました",
     },
   };
   let texts = TEXTS[DEFAULT_SETTINGS.language]; // Language the menu is currently built in.
@@ -1021,6 +1093,7 @@
   }
 
   function showStatus(message) {
+    if (!ui.toast) return; // The tool has been disabled.
     ui.toast.textContent = message;
     clearTimeout(statusId);
     statusId = setTimeout(() => {
@@ -1054,7 +1127,7 @@
 
   // Capture the visible tab area, including highlights but not the menu.
   async function takeCapture() {
-    if (capturing) return;
+    if (capturing || recording) return;
     capturing = true;
     menu.style.visibility = ui.toast.style.visibility = "hidden";
     // Wait two frames for the menu and hover overlay to disappear from the screen.
@@ -1076,16 +1149,128 @@
     const binary = atob(response.url.split(",")[1]);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const address = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    download(new Blob([bytes], { type: "image/png" }), "png");
+    showStatus(texts.captured);
+  }
+
+  function download(blob, extension) {
+    const address = URL.createObjectURL(blob);
     const d = new Date();
     const two = (n) => String(n).padStart(2, "0");
     const timestamp =
       `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` +
       `_${two(d.getHours())}h${two(d.getMinutes())}m${two(d.getSeconds())}`;
-    const link = h("a", { href: address, download: `pinlight_${timestamp}.png` });
+    const link = h("a", { href: address, download: `pinlight_${timestamp}.${extension}` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(address), 10000);
-    showStatus(texts.captured);
+  }
+
+  // ------------------------------------------------------------------- Video
+
+  // Record this tab with its highlights. Everything drawn on the page ends up in the
+  // video, so the menu is hidden and the stop key is shown in the tab title instead.
+  async function startRecording() {
+    if (recording || capturing) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      return showStatus(texts.videoUnavailable);
+    }
+    const video = (recording = { stream: null, recorder: null, title: null });
+    // Ask for the full screen resolution; otherwise Chrome may scale the image down.
+    // MP4 (H.264) encoders fail above 4096 × 2304.
+    const width = innerWidth * devicePixelRatio;
+    const height = innerHeight * devicePixelRatio;
+    const scale = settings.videoFormat === "mp4" ? Math.min(1, 4096 / width, 2304 / height) : 1;
+    try {
+      // Chrome asks the user for permission here.
+      video.stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          frameRate: { ideal: 30 },
+          width: { ideal: Math.floor(width * scale) },
+          height: { ideal: Math.floor(height * scale) },
+        },
+        audio: false, preferCurrentTab: true,
+      });
+    } catch (err) {
+      console.warn("Pinlight: recording not started.", err);
+      if (recording !== video) return;
+      recording = null;
+      return showStatus(err && err.name === "NotAllowedError" ? texts.videoCancelled : texts.videoFailed);
+    }
+    if (recording !== video) return stopTracks(video); // Cancelled in the meantime.
+    // Chrome's own "Stop sharing" button also ends the recording.
+    video.stream.getVideoTracks()[0].addEventListener("ended", () => {
+      if (recording === video) stopRecording();
+    });
+
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    menu.style.visibility = "hidden";
+    clearTimeout(statusId);
+    for (let n = 3; n > 0; n--) {
+      ui.toast.textContent = texts.countdown(n, STOP_KEY);
+      await wait(1000);
+      if (recording !== video) return;
+    }
+    ui.toast.style.visibility = "hidden";
+    ui.toast.textContent = "";
+    await wait(200); // Let the countdown leave the captured image.
+    if (recording !== video) return;
+
+    const choices = [...VIDEO_TYPES[settings.videoFormat], ...VIDEO_TYPES.webm];
+    const chunks = [];
+    try {
+      video.recorder = new MediaRecorder(video.stream, {
+        mimeType: choices.find((type) => MediaRecorder.isTypeSupported(type)),
+        videoBitsPerSecond: 8000000, // The default blurs small text.
+      });
+      video.recorder.addEventListener("dataavailable", (e) => {
+        if (e.data.size) chunks.push(e.data);
+      });
+      video.recorder.addEventListener("stop", () => {
+        if (recording === video) stopRecording();
+        stopTracks(video);
+        if (!chunks.length) return showStatus(texts.videoFailed);
+        const type = video.recorder.mimeType.split(";")[0];
+        const extension = type === "video/mp4" ? "mp4" : "webm";
+        download(new Blob(chunks, { type }), extension);
+        showStatus(texts.recorded(extension === "mp4" ? "MP4" : "WebM"));
+      });
+      video.recorder.start(1000);
+    } catch (err) {
+      console.warn("Pinlight: recording failed.", err);
+      video.recorder = null;
+      stopRecording();
+      return showStatus(texts.videoFailed);
+    }
+    showStopHint();
+    reportState();
+  }
+
+  // Stop and save the video, or cancel it if the recording has not started yet.
+  function stopRecording() {
+    const video = recording;
+    if (!video) return;
+    recording = null;
+    if (menu) menu.style.visibility = ui.toast.style.visibility = "";
+    if (video.title !== null && document.title === video.shownTitle) document.title = video.title;
+    if (video.recorder) {
+      if (video.recorder.state !== "inactive") video.recorder.stop(); // The "stop" event saves the file.
+    } else {
+      stopTracks(video);
+      showStatus(texts.videoCancelled);
+    }
+    reportState();
+  }
+
+  function stopTracks(video) {
+    if (video.stream) video.stream.getTracks().forEach((track) => track.stop());
+  }
+
+  // Put the stop key in the tab title, again if the page has changed its title since.
+  function showStopHint() {
+    if (!recording || !recording.recorder || document.title === recording.shownTitle) return;
+    recording.title = document.title;
+    document.title = `● ${texts.stopHint(STOP_KEY)} – ${recording.title}`;
+    recording.shownTitle = document.title; // Read back: browsers normalize spaces.
   }
 
   // Tool icon: vector copy of icons/icon128.png (three stacked frames, back to front).
@@ -1169,10 +1354,13 @@
     ui.copy = row(texts.copy, texts.copyShort, "C", copySelectors, "action r-copy");
     ui.capture = row(texts.capture, texts.captureShort, "P", takeCapture, "action r-capture");
     ui.capture.title = texts.captureTip + " (P)";
+    ui.video = row(texts.video, texts.videoShort, STOP_KEY, startRecording, "action r-video");
+    ui.video.title = `${texts.videoTip} (${STOP_KEY})`;
 
     // Settings: style, position, highlight display, and keyboard shortcut reference.
     ui.segTheme = segments(Object.fromEntries(THEME_ORDER.map((t) => [t, THEMES[t].name])), "theme");
     ui.segPosition = segments(texts.positions, "position");
+    ui.segVideo = segments({ mp4: "MP4", webm: "WebM" }, "videoFormat");
     ui.segLanguage = segments(LANGUAGES, "language");
     for (const b of ui.segLanguage.children) b.title = TEXTS[b.dataset.value].name;
     ui.content = h("select", {
@@ -1214,6 +1402,7 @@
       h("div", { class: "field" }, h("span", { text: texts.style }), ui.segTheme),
       h("div", { class: "field" }, h("span", { text: texts.position }), ui.segPosition),
       h("div", { class: "field" }, h("span", { text: texts.language }), ui.segLanguage),
+      h("div", { class: "field" }, h("span", { text: texts.videoFormat }), ui.segVideo),
       field(texts.label, ui.content),
       field(texts.dimensions, ui.dimensions),
       field(texts.labels, ui.labels),
@@ -1235,7 +1424,7 @@
         h("div", { class: "content" },
           ui.navigation, ui.hidden, ui.sameClass, sep(),
           ui.list.root, sep(),
-          ui.last, ui.all, ui.copy, ui.capture, sep(),
+          ui.last, ui.all, ui.copy, ui.capture, ui.video, sep(),
           ui.settings.root, sep(),
           ui.quit),
         ui.collapse));
@@ -1298,6 +1487,7 @@
     if (!THEMES[settings.theme]) settings.theme = DEFAULT_SETTINGS.theme;
     if (!POSITIONS.includes(settings.position)) settings.position = DEFAULT_SETTINGS.position;
     if (!LANGUAGES[settings.language]) settings.language = DEFAULT_SETTINGS.language;
+    if (!VIDEO_TYPES[settings.videoFormat]) settings.videoFormat = DEFAULT_SETTINGS.videoFormat;
     if (texts !== TEXTS[settings.language]) rebuildMenu();
     if (appliedTheme !== settings.theme) {
       themeSheet.replaceSync(THEMES[settings.theme].css);
@@ -1328,7 +1518,7 @@
       ui[name].content.hidden = !opened[name];
       ui[name].header.setAttribute("aria-expanded", String(opened[name]));
     }
-    for (const [seg, name] of [[ui.segTheme, "theme"], [ui.segPosition, "position"], [ui.segLanguage, "language"]]) {
+    for (const [seg, name] of [[ui.segTheme, "theme"], [ui.segPosition, "position"], [ui.segLanguage, "language"], [ui.segVideo, "videoFormat"]]) {
       for (const b of seg.children) {
         b.classList.toggle("on", b.dataset.value === settings[name]);
         b.setAttribute("aria-pressed", String(b.dataset.value === settings[name]));
@@ -1421,6 +1611,8 @@
         closePanels();
       } else if (settings.navigation) {
         return; // In normal navigation mode, Escape belongs to the page.
+      } else if (recording) {
+        stopRecording();
       } else if (!closePanels()) {
         disable();
       }
@@ -1445,6 +1637,10 @@
       case "c": copySelectors(); break;
       case "s": nextTheme(); break;
       case "p": takeCapture(); break;
+      case STOP_KEY.toLowerCase():
+        if (recording) stopRecording();
+        else startRecording();
+        break;
       case "x":
         if (e.shiftKey) clearAll();
         else handled = false;
@@ -1479,7 +1675,10 @@
 
   function reportState() {
     try {
-      chrome.runtime.sendMessage({ type: "pinlight-state", active }).catch(() => {});
+      chrome.runtime.sendMessage({
+        type: "pinlight-state", active,
+        recording: recording && recording.recorder ? texts.stopHint(STOP_KEY) : "",
+      }).catch(() => {});
     } catch (_) {
       /* Extension reloaded: nothing to report. */
     }
@@ -1523,6 +1722,7 @@
 
   function disable() {
     if (!active) return;
+    stopRecording();
     write(); // Selections and settings are restored on the next activation.
     active = false;
     cancelAnimationFrame(animationId);
@@ -1546,7 +1746,8 @@
   }
 
   window.__pinlightElements = {
-    toggle: () => (active ? disable() : enable()),
+    // While recording, clicking the extension icon stops the video and keeps the tool on.
+    toggle: () => (recording ? stopRecording() : active ? disable() : enable()),
   };
   enable();
 })();

@@ -61,6 +61,7 @@ Click the Pinlight icon in the toolbar to turn it on for the current tab. Click 
 | Clear all | <kbd>Shift</kbd>+<kbd>X</kbd> |
 | Copy selectors | <kbd>C</kbd> |
 | Screenshot of the visible area | <kbd>P</kbd> |
+| Record a video of the tab / stop and save it (MP4 or WebM, no sound, HTTPS pages) | <kbd>V</kbd> |
 | Change style | <kbd>S</kbd> |
 | Quit | <kbd>Esc</kbd> |
 
