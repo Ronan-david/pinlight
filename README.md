@@ -29,7 +29,7 @@
   </tr>
 </table>
 
-## Three styles, four positions
+## Nine styles, four positions
 
 <p align="center">
   <img src="docs/styles.png" width="900" alt="The Pinlight panel in Glass, Console and Brutalist styles">
