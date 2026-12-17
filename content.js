@@ -29,6 +29,7 @@
     collapsed: false, // Collapse the menu to its icon.
     theme: "glass", // Menu style: "glass", "console", or "brutalist".
     position: "bottom", // Menu position: "top", "bottom", "left", or "right".
+    language: "en", // Menu language: a key of LANGUAGES.
   };
 
   // -------------------------------------------------------------------- State
@@ -447,13 +448,13 @@
     .head { display: flex; align-items: center; gap: 8px; }
     .head svg { flex: none; }
     .item { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-    .item .long, .item .short { flex: 1; text-align: left; }
+    .item .long, .item .short { flex: 1; text-align: start; }
     .sw { position: relative; flex: none; width: 30px; height: 18px; border-radius: 999px; }
     .sw::after {
-      content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
-      border-radius: 50%; background: #fff; transition: left .15s;
+      content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px;
+      border-radius: 50%; background: #fff; transition: inset-inline-start .15s;
     }
-    .on > .sw::after { left: 14px; }
+    .on > .sw::after { inset-inline-start: 14px; }
     .disc { position: relative; }
     .sub[hidden] { display: none; }
     .row, .field { display: flex; align-items: center; gap: 8px; padding: 3px 0; min-width: 0; }
@@ -469,7 +470,7 @@
     .empty { opacity: .6; padding: 3px 0; }
     select, input { font: inherit; }
     /* Sliders shrink instead of pushing their values onto a new line. */
-    input[type="range"] { flex: 1 1 56px; min-width: 48px; max-width: 100px; width: auto; }
+    input[type="range"] { flex: 1 1 48px; min-width: 48px; max-width: 100px; width: auto; }
     output { flex: none; min-width: 3.2em; text-align: right; white-space: nowrap; }
     .help { margin-top: 8px; padding-top: 8px; line-height: 1.7; }
     .collapse { display: grid; place-items: center; flex: none; }
@@ -487,11 +488,17 @@
     .menu[data-o="v"] .content { flex-direction: column; flex: 1 1 auto; overflow: hidden auto; overscroll-behavior: contain; }
     .menu[data-o="v"] .short { display: none; }
     .menu[data-o="v"] .sep { display: block; flex: none; height: 1px; margin: 5px 10px; }
-    .menu[data-o="v"] .collapse { position: absolute; top: 8px; right: 8px; }
+    .menu[data-o="v"] .collapse { position: absolute; top: 8px; inset-inline-end: 8px; }
     .menu[data-o="v"] .sub { padding: 2px 10px 6px; }
     .menu[data-o="v"] .list { max-height: 132px; overflow: hidden auto; }
     .menu[data-o="v"] .arrow { transition: transform .15s; }
     .menu[data-o="v"] .open > .decl .arrow { transform: rotate(90deg); }
+
+    /* Right-to-left languages: keys, selectors, and values still read left to right. */
+    kbd, output, button.name { direction: ltr; unicode-bidi: isolate; }
+    .menu[dir="rtl"] output { text-align: left; }
+    .menu[dir="rtl"] button.name { text-align: right; }
+    .menu[dir="rtl"][data-o="v"] .open > .decl .arrow { transform: rotate(-90deg); }
 
     /* Top or bottom: a compact single-line bar with details in floating panels. */
     .menu[data-o="h"] .body { flex-direction: row; align-items: center; }
@@ -527,7 +534,7 @@
     .head { padding: 6px 10px 8px; }
     .menu[data-o="h"] .head { padding: 0 4px 0 8px; }
     .title { font-weight: 700; }
-    .count { margin-left: auto; margin-right: 28px; font-size: 12px; opacity: .6; }
+    .count { margin-inline: auto 28px; font-size: 12px; opacity: .6; }
     .item { padding: 6px 10px; border-radius: 10px; }
     .menu[data-o="h"] .item { padding: 7px 10px; border-radius: 999px; }
     .item:hover:not(:disabled) { background: rgba(255, 255, 255, .55); }
@@ -568,11 +575,12 @@
     .head { padding: 7px 12px; color: #3fb950; }
     .menu[data-o="h"] .head { padding: 0 8px 0 10px; }
     .title { font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
-    .count { margin-left: auto; margin-right: 26px; color: #8b949e; }
+    .count { margin-inline: auto 26px; color: #8b949e; }
     .item { padding: 5px 12px; }
     .menu[data-o="h"] .item { padding: 8px 9px; }
     .item:hover:not(:disabled) { background: #161b22; color: #fff; }
     .menu[data-o="v"] .item:hover:not(:disabled) { box-shadow: inset 2px 0 0 #3fb950; }
+    .menu[dir="rtl"][data-o="v"] .item:hover:not(:disabled) { box-shadow: inset -2px 0 0 #3fb950; }
     .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { color: #3fb950; background: rgba(63, 185, 80, .1); box-shadow: inset 0 2px 0 #3fb950; }
     button:focus-visible { outline: 1px solid #58a6ff; outline-offset: -1px; }
     kbd { font: inherit; font-size: 10px; color: #8b949e; }
@@ -613,7 +621,7 @@
     .head { padding: 2px 4px 8px; }
     .menu[data-o="h"] .head { padding: 0 4px; }
     .title { padding: 4px 9px; border-radius: 6px; background: #111; color: #fff8e7; text-transform: uppercase; letter-spacing: .05em; }
-    .count { margin-left: auto; margin-right: 30px; opacity: .7; }
+    .count { margin-inline: auto 30px; opacity: .7; }
     .item { padding: 4px 8px; border: 2px solid transparent; border-radius: 7px; }
     .item:hover:not(:disabled) { background: #fff; border-color: #111; box-shadow: 2px 2px 0 #111; }
     .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quit:hover,
@@ -623,14 +631,16 @@
     .menu[data-o="v"] .sep { height: 0; border-top: 2px dashed #111; }
     .menu[data-o="h"] .sep { width: 0; border-left: 2px dashed #111; }
     .sw { width: 34px; height: 20px; background: #fff; border: 2px solid #111; }
-    .sw::after { top: 1px; left: 1px; background: #111; }
+    .sw::after { top: 1px; inset-inline-start: 1px; background: #111; }
     .on > .sw { background: #ffd60a; }
-    .on > .sw::after { left: 15px; }
+    .on > .sw::after { inset-inline-start: 15px; }
     .seg { gap: 4px; }
     .seg button { padding: 1px 6px; background: #fff; border: 2px solid #111; border-radius: 6px; font-size: 12px; }
     .seg .on { background: #ffd60a; box-shadow: 2px 2px 0 #111; }
+    .seg[data-name="language"] { gap: 2px; }
+    .seg[data-name="language"] button { padding: 1px 5px; }
     .collapse { width: 26px; height: 26px; background: #ff90e8; border: 2px solid #111; border-radius: 7px; }
-    .menu[data-o="v"] .collapse { top: 9px; right: 10px; }
+    .menu[data-o="v"] .collapse { top: 9px; inset-inline-end: 10px; }
     .menu[data-o="h"] .sub { padding: 12px 14px; font-weight: 600; }
     .menu[data-o="v"] .sub { font-weight: 600; }
     .close { padding: 0 6px; background: #ff6b6b; border: 2px solid #111; border-radius: 5px; line-height: 1.2; }
@@ -643,7 +653,331 @@
     },
   };
   const THEME_ORDER = Object.keys(THEMES);
-  const POSITIONS = { top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
+  const POSITIONS = ["top", "bottom", "left", "right"];
+  // Menu languages: code shown on the button. Each one needs an entry in TEXTS.
+  const LANGUAGES = { en: "EN", fr: "FR", es: "ES", de: "DE", ar: "AR", zh: "ZH", ja: "JA" };
+
+  // ------------------------------------------------------------ Translations
+
+  // Every language must define the same keys. "Short" labels are for the top/bottom bar.
+  const TEXTS = {
+    en: {
+      name: "English", lang: "en", dir: "ltr",
+      toolbar: "Pinlight element highlighter",
+      open: "Open the Pinlight menu",
+      collapse: "Collapse menu to icon",
+      key: (k) => `(key ${k})`,
+      shift: "Shift", enter: "Enter", shiftClick: "Shift+click",
+      count: (n) => `${n} selection${n === 1 ? "" : "s"}`,
+      navigation: "Normal page navigation", navigationShort: "Navigate",
+      navigationTip: "Normal page navigation: hover and selection clicks are not intercepted",
+      hidden: "Hide selections", hiddenShort: "Hide",
+      sameClass: "Same class", sameClassShort: "Class",
+      sameClassTip: "Highlight all elements with the same class, including existing selections; Shift-click to select one element",
+      list: "Selections", listShort: "List",
+      empty: "No elements selected.",
+      scrollTo: "Scroll to element",
+      remove: "Remove this selection",
+      undo: "Undo last selection", undoShort: "Undo",
+      undoTip: "Undo the last selection; when removing the final one, also disable Navigate, Hide, and Same class",
+      clear: "Clear all", clearShort: "Clear",
+      clearTip: "Remove all selections and disable Navigate, Hide, and Same class",
+      copy: "Copy selectors", copyShort: "Copy",
+      capture: "Screenshot", captureShort: "Capture",
+      captureTip: "PNG of the visible area with highlights and without this menu",
+      settings: "Settings", quit: "Quit",
+      style: "Style", position: "Position", language: "Language",
+      positions: { top: "Top", bottom: "Bottom", left: "Left", right: "Right" },
+      label: "Label", labelClass: "Class only", labelFull: "Tag + ID + class",
+      dimensions: "Dimensions in pixels", labels: "Show labels",
+      thickness: "Outline thickness", opacity: "Background opacity",
+      helpArrows: "target parent / return to child",
+      helpEnter: "pin the targeted element",
+      helpShiftClick: "all elements with the same class",
+      helpLabels: "show / hide labels",
+      helpStyle: "change style",
+      helpQuit: "quit (selections are kept)",
+      expanded: "Selections expanded to the whole class",
+      reduced: "Selections reduced to the clicked element",
+      notFound: "Element not found on the page",
+      nothingToCopy: "No selections to copy",
+      copyFailed: "Unable to copy on this page",
+      copied: (n) => `${n} selector${n === 1 ? "" : "s"} copied`,
+      captureFailed: "Capture failed: click the extension icon again",
+      captured: "Capture saved to Downloads",
+    },
+    fr: {
+      name: "Français", lang: "fr", dir: "ltr",
+      toolbar: "Surligneur d’éléments Pinlight",
+      open: "Ouvrir le menu Pinlight",
+      collapse: "Réduire le menu en icône",
+      key: (k) => `(touche ${k})`,
+      shift: "Maj", enter: "Entrée", shiftClick: "Maj+clic",
+      count: (n) => `${n} sélection${n < 2 ? "" : "s"}`,
+      navigation: "Navigation normale", navigationShort: "Naviguer",
+      navigationTip: "Navigation normale dans la page : le survol et les clics ne sont pas interceptés",
+      hidden: "Masquer les sélections", hiddenShort: "Masquer",
+      sameClass: "Même classe", sameClassShort: "Classe",
+      sameClassTip: "Surligner tous les éléments de même classe, y compris pour les sélections existantes ; Maj+clic pour sélectionner un seul élément",
+      list: "Sélections", listShort: "Liste",
+      empty: "Aucun élément sélectionné.",
+      scrollTo: "Défiler jusqu’à l’élément",
+      remove: "Retirer cette sélection",
+      undo: "Annuler la dernière sélection", undoShort: "Annuler",
+      undoTip: "Annuler la dernière sélection ; s’il n’en reste aucune, désactive aussi Naviguer, Masquer et Même classe",
+      clear: "Tout effacer", clearShort: "Effacer",
+      clearTip: "Retirer toutes les sélections et désactiver Naviguer, Masquer et Même classe",
+      copy: "Copier les sélecteurs", copyShort: "Copier",
+      capture: "Capture d’écran", captureShort: "Capturer",
+      captureTip: "PNG de la zone visible, avec les surlignages et sans ce menu",
+      settings: "Réglages", quit: "Quitter",
+      style: "Style", position: "Position", language: "Langue",
+      positions: { top: "Haut", bottom: "Bas", left: "Gauche", right: "Droite" },
+      label: "Étiquette", labelClass: "Classe seule", labelFull: "Balise + ID + classe",
+      dimensions: "Dimensions en pixels", labels: "Afficher les étiquettes",
+      thickness: "Épaisseur du contour", opacity: "Opacité du fond",
+      helpArrows: "cibler le parent / revenir à l’enfant",
+      helpEnter: "épingler l’élément ciblé",
+      helpShiftClick: "tous les éléments de même classe",
+      helpLabels: "afficher / masquer les étiquettes",
+      helpStyle: "changer de style",
+      helpQuit: "quitter (sélections conservées)",
+      expanded: "Sélections étendues à toute la classe",
+      reduced: "Sélections ramenées à l’élément cliqué",
+      notFound: "Élément introuvable dans la page",
+      nothingToCopy: "Aucune sélection à copier",
+      copyFailed: "Copie impossible sur cette page",
+      copied: (n) => `${n} sélecteur${n < 2 ? " copié" : "s copiés"}`,
+      captureFailed: "Échec de la capture : cliquez à nouveau sur l’icône de l’extension",
+      captured: "Capture enregistrée dans Téléchargements",
+    },
+    es: {
+      name: "Español", lang: "es", dir: "ltr",
+      toolbar: "Resaltador de elementos Pinlight",
+      open: "Abrir el menú de Pinlight",
+      collapse: "Reducir el menú a un icono",
+      key: (k) => `(tecla ${k})`,
+      shift: "Mayús", enter: "Intro", shiftClick: "Mayús+clic",
+      count: (n) => `${n} ${n === 1 ? "selección" : "selecciones"}`,
+      navigation: "Navegación normal", navigationShort: "Navegar",
+      navigationTip: "Navegación normal por la página: no se interceptan el paso del ratón ni los clics",
+      hidden: "Ocultar selecciones", hiddenShort: "Ocultar",
+      sameClass: "Misma clase", sameClassShort: "Clase",
+      sameClassTip: "Resaltar todos los elementos de la misma clase, incluidas las selecciones existentes; Mayús+clic para seleccionar un solo elemento",
+      list: "Selecciones", listShort: "Lista",
+      empty: "Ningún elemento seleccionado.",
+      scrollTo: "Desplazarse hasta el elemento",
+      remove: "Quitar esta selección",
+      undo: "Deshacer la última selección", undoShort: "Deshacer",
+      undoTip: "Deshacer la última selección; si no queda ninguna, también desactiva Navegar, Ocultar y Misma clase",
+      clear: "Borrar todo", clearShort: "Borrar",
+      clearTip: "Quitar todas las selecciones y desactivar Navegar, Ocultar y Misma clase",
+      copy: "Copiar selectores", copyShort: "Copiar",
+      capture: "Captura de pantalla", captureShort: "Capturar",
+      captureTip: "PNG del área visible, con los resaltados y sin este menú",
+      settings: "Ajustes", quit: "Salir",
+      style: "Estilo", position: "Posición", language: "Idioma",
+      positions: { top: "Arriba", bottom: "Abajo", left: "Izq.", right: "Der." },
+      label: "Etiqueta", labelClass: "Solo la clase", labelFull: "Elemento + ID + clase",
+      dimensions: "Dimensiones en píxeles", labels: "Mostrar etiquetas",
+      thickness: "Grosor del contorno", opacity: "Opacidad del fondo",
+      helpArrows: "ir al elemento padre / volver al hijo",
+      helpEnter: "fijar el elemento señalado",
+      helpShiftClick: "todos los elementos de la misma clase",
+      helpLabels: "mostrar / ocultar etiquetas",
+      helpStyle: "cambiar de estilo",
+      helpQuit: "salir (se conservan las selecciones)",
+      expanded: "Selecciones ampliadas a toda la clase",
+      reduced: "Selecciones reducidas al elemento pulsado",
+      notFound: "Elemento no encontrado en la página",
+      nothingToCopy: "No hay selecciones que copiar",
+      copyFailed: "No se puede copiar en esta página",
+      copied: (n) => `${n} ${n === 1 ? "selector copiado" : "selectores copiados"}`,
+      captureFailed: "Error en la captura: vuelve a hacer clic en el icono de la extensión",
+      captured: "Captura guardada en Descargas",
+    },
+    de: {
+      name: "Deutsch", lang: "de", dir: "ltr",
+      toolbar: "Pinlight-Elementmarkierer",
+      open: "Pinlight-Menü öffnen",
+      collapse: "Menü zum Symbol verkleinern",
+      key: (k) => `(Taste ${k})`,
+      shift: "Umschalt", enter: "Eingabe", shiftClick: "Umschalt+Klick",
+      count: (n) => `${n} ausgewählt`,
+      navigation: "Normale Navigation", navigationShort: "Navigieren",
+      navigationTip: "Normale Seitennavigation: Mausbewegungen und Klicks werden nicht abgefangen",
+      hidden: "Auswahl ausblenden", hiddenShort: "Ausblenden",
+      sameClass: "Gleiche Klasse", sameClassShort: "Klasse",
+      sameClassTip: "Alle Elemente mit derselben Klasse hervorheben, auch bei bestehender Auswahl; Umschalt+Klick wählt ein einzelnes Element aus",
+      list: "Auswahl", listShort: "Liste",
+      empty: "Keine Elemente ausgewählt.",
+      scrollTo: "Zum Element scrollen",
+      remove: "Diese Auswahl entfernen",
+      undo: "Letzte Auswahl rückgängig", undoShort: "Rückgängig",
+      undoTip: "Letzte Auswahl rückgängig machen; ist danach nichts mehr ausgewählt, werden auch Navigieren, Ausblenden und Gleiche Klasse deaktiviert",
+      clear: "Alles löschen", clearShort: "Löschen",
+      clearTip: "Gesamte Auswahl entfernen und Navigieren, Ausblenden und Gleiche Klasse deaktivieren",
+      copy: "Selektoren kopieren", copyShort: "Kopieren",
+      capture: "Screenshot", captureShort: "Screenshot",
+      captureTip: "PNG des sichtbaren Bereichs mit Hervorhebungen und ohne dieses Menü",
+      settings: "Einstellungen", quit: "Beenden",
+      style: "Stil", position: "Position", language: "Sprache",
+      positions: { top: "Oben", bottom: "Unten", left: "Links", right: "Rechts" },
+      label: "Beschriftung", labelClass: "Nur Klasse", labelFull: "Tag + ID + Klasse",
+      dimensions: "Abmessungen in Pixeln", labels: "Beschriftungen anzeigen",
+      thickness: "Rahmenstärke", opacity: "Hintergrunddeckkraft",
+      helpArrows: "Elternelement / zurück zum Kindelement",
+      helpEnter: "anvisiertes Element anheften",
+      helpShiftClick: "alle Elemente mit derselben Klasse",
+      helpLabels: "Beschriftungen ein-/ausblenden",
+      helpStyle: "Stil wechseln",
+      helpQuit: "beenden (Auswahl bleibt erhalten)",
+      expanded: "Auswahl auf die gesamte Klasse erweitert",
+      reduced: "Auswahl auf das angeklickte Element reduziert",
+      notFound: "Element auf der Seite nicht gefunden",
+      nothingToCopy: "Keine Auswahl zum Kopieren",
+      copyFailed: "Kopieren auf dieser Seite nicht möglich",
+      copied: (n) => `${n} ${n === 1 ? "Selektor" : "Selektoren"} kopiert`,
+      captureFailed: "Screenshot fehlgeschlagen: Klicke erneut auf das Erweiterungssymbol",
+      captured: "Screenshot unter „Downloads“ gespeichert",
+    },
+    ar: {
+      name: "العربية", lang: "ar", dir: "rtl",
+      toolbar: "أداة Pinlight لتمييز العناصر",
+      open: "فتح قائمة Pinlight",
+      collapse: "تصغير القائمة إلى أيقونة",
+      key: (k) => `(المفتاح ${k})`,
+      shift: "Shift", enter: "Enter", shiftClick: "Shift+نقر",
+      count: (n) => `التحديدات: ${n}`, // Avoids the six Arabic plural forms.
+      navigation: "التصفح العادي للصفحة", navigationShort: "تصفح",
+      navigationTip: "التصفح العادي للصفحة: لا يتم اعتراض مرور المؤشر ولا النقرات",
+      hidden: "إخفاء التحديدات", hiddenShort: "إخفاء",
+      sameClass: "الفئة نفسها", sameClassShort: "الفئة",
+      sameClassTip: "تمييز جميع العناصر من الفئة نفسها، بما في ذلك التحديدات الحالية؛ انقر مع Shift لتحديد عنصر واحد",
+      list: "التحديدات", listShort: "القائمة",
+      empty: "لم يتم تحديد أي عنصر.",
+      scrollTo: "التمرير إلى العنصر",
+      remove: "إزالة هذا التحديد",
+      undo: "التراجع عن آخر تحديد", undoShort: "تراجع",
+      undoTip: "التراجع عن آخر تحديد؛ وعند عدم بقاء أي تحديد، يتم أيضًا تعطيل «تصفح» و«إخفاء» و«الفئة نفسها»",
+      clear: "مسح الكل", clearShort: "مسح",
+      clearTip: "إزالة جميع التحديدات وتعطيل «تصفح» و«إخفاء» و«الفئة نفسها»",
+      copy: "نسخ المحددات", copyShort: "نسخ",
+      capture: "لقطة شاشة", captureShort: "لقطة",
+      captureTip: "صورة PNG للمنطقة المرئية مع التمييزات ومن دون هذه القائمة",
+      settings: "الإعدادات", quit: "إنهاء",
+      style: "النمط", position: "الموضع", language: "اللغة",
+      positions: { top: "أعلى", bottom: "أسفل", left: "يسار", right: "يمين" },
+      label: "التسمية", labelClass: "الفئة فقط", labelFull: "الوسم + المعرّف + الفئة",
+      dimensions: "الأبعاد بالبكسل", labels: "إظهار التسميات",
+      thickness: "سُمك الإطار", opacity: "عتامة الخلفية",
+      helpArrows: "استهداف العنصر الأب / العودة إلى الابن",
+      helpEnter: "تثبيت العنصر المستهدف",
+      helpShiftClick: "جميع العناصر من الفئة نفسها",
+      helpLabels: "إظهار / إخفاء التسميات",
+      helpStyle: "تغيير النمط",
+      helpQuit: "إنهاء (مع الاحتفاظ بالتحديدات)",
+      expanded: "تم توسيع التحديدات لتشمل الفئة بأكملها",
+      reduced: "تم حصر التحديدات في العنصر الذي تم النقر عليه",
+      notFound: "لم يتم العثور على العنصر في الصفحة",
+      nothingToCopy: "لا توجد تحديدات لنسخها",
+      copyFailed: "تعذّر النسخ في هذه الصفحة",
+      copied: (n) => `عدد المحددات المنسوخة: ${n}`,
+      captureFailed: "فشل الالتقاط: انقر على أيقونة الإضافة مرة أخرى",
+      captured: "تم حفظ اللقطة في التنزيلات",
+    },
+    zh: {
+      name: "简体中文", lang: "zh-CN", dir: "ltr",
+      toolbar: "Pinlight 元素高亮工具",
+      open: "打开 Pinlight 菜单",
+      collapse: "将菜单收起为图标",
+      key: (k) => `（按键 ${k}）`,
+      shift: "Shift", enter: "Enter", shiftClick: "Shift+点击",
+      count: (n) => `已选 ${n} 项`,
+      navigation: "正常浏览页面", navigationShort: "浏览",
+      navigationTip: "正常浏览页面：不拦截鼠标悬停和点击",
+      hidden: "隐藏选中项", hiddenShort: "隐藏",
+      sameClass: "相同类名", sameClassShort: "类名",
+      sameClassTip: "高亮所有类名相同的元素，包括已有的选中项；按住 Shift 点击可只选择一个元素",
+      list: "选中项", listShort: "列表",
+      empty: "未选择任何元素。",
+      scrollTo: "滚动到该元素",
+      remove: "移除此选中项",
+      undo: "撤销上一次选择", undoShort: "撤销",
+      undoTip: "撤销上一次选择；若已无选中项，则同时关闭“浏览”、“隐藏”和“相同类名”",
+      clear: "全部清除", clearShort: "清除",
+      clearTip: "移除所有选中项，并关闭“浏览”、“隐藏”和“相同类名”",
+      copy: "复制选择器", copyShort: "复制",
+      capture: "屏幕截图", captureShort: "截图",
+      captureTip: "可见区域的 PNG 图片，包含高亮，不含此菜单",
+      settings: "设置", quit: "退出",
+      style: "样式", position: "位置", language: "语言",
+      positions: { top: "顶部", bottom: "底部", left: "左侧", right: "右侧" },
+      label: "标签", labelClass: "仅类名", labelFull: "标签名 + ID + 类名",
+      dimensions: "尺寸（像素）", labels: "显示标签",
+      thickness: "边框粗细", opacity: "背景不透明度",
+      helpArrows: "定位到父元素 / 返回子元素",
+      helpEnter: "固定当前目标元素",
+      helpShiftClick: "所有类名相同的元素",
+      helpLabels: "显示 / 隐藏标签",
+      helpStyle: "切换样式",
+      helpQuit: "退出（保留选中项）",
+      expanded: "选中项已扩展到整个类",
+      reduced: "选中项已恢复为所点击的元素",
+      notFound: "在页面上找不到该元素",
+      nothingToCopy: "没有可复制的选中项",
+      copyFailed: "无法在此页面上复制",
+      copied: (n) => `已复制 ${n} 个选择器`,
+      captureFailed: "截图失败：请再次点击扩展程序图标",
+      captured: "截图已保存到下载文件夹",
+    },
+    ja: {
+      name: "日本語", lang: "ja", dir: "ltr",
+      toolbar: "Pinlight 要素ハイライター",
+      open: "Pinlight メニューを開く",
+      collapse: "メニューをアイコンに折りたたむ",
+      key: (k) => `（${k} キー）`,
+      shift: "Shift", enter: "Enter", shiftClick: "Shift+クリック",
+      count: (n) => `${n} 件選択中`,
+      navigation: "通常のページ操作", navigationShort: "操作",
+      navigationTip: "通常のページ操作：ホバーやクリックを横取りしません",
+      hidden: "選択を非表示", hiddenShort: "非表示",
+      sameClass: "同じクラス", sameClassShort: "クラス",
+      sameClassTip: "既存の選択も含め、同じクラスの要素をすべてハイライトします。Shift+クリックで 1 つの要素だけを選択します",
+      list: "選択項目", listShort: "一覧",
+      empty: "要素が選択されていません。",
+      scrollTo: "要素までスクロール",
+      remove: "この選択を解除",
+      undo: "最後の選択を取り消す", undoShort: "取り消す",
+      undoTip: "最後の選択を取り消します。選択がなくなると「操作」「非表示」「同じクラス」もオフになります",
+      clear: "すべて消去", clearShort: "消去",
+      clearTip: "すべての選択を解除し、「操作」「非表示」「同じクラス」をオフにします",
+      copy: "セレクターをコピー", copyShort: "コピー",
+      capture: "スクリーンショット", captureShort: "撮影",
+      captureTip: "表示領域の PNG 画像（ハイライトあり、このメニューなし）",
+      settings: "設定", quit: "終了",
+      style: "スタイル", position: "位置", language: "言語",
+      positions: { top: "上", bottom: "下", left: "左", right: "右" },
+      label: "ラベル", labelClass: "クラスのみ", labelFull: "タグ + ID + クラス",
+      dimensions: "サイズ（ピクセル）", labels: "ラベルを表示",
+      thickness: "枠線の太さ", opacity: "背景の不透明度",
+      helpArrows: "親要素を対象にする / 子要素に戻る",
+      helpEnter: "対象の要素を固定",
+      helpShiftClick: "同じクラスのすべての要素",
+      helpLabels: "ラベルの表示 / 非表示",
+      helpStyle: "スタイルを変更",
+      helpQuit: "終了（選択は保持されます）",
+      expanded: "選択をクラス全体に広げました",
+      reduced: "選択をクリックした要素のみに戻しました",
+      notFound: "ページ上に要素が見つかりません",
+      nothingToCopy: "コピーする選択がありません",
+      copyFailed: "このページではコピーできません",
+      copied: (n) => `${n} 個のセレクターをコピーしました`,
+      captureFailed: "撮影に失敗しました。拡張機能のアイコンをもう一度クリックしてください",
+      captured: "スクリーンショットをダウンロードに保存しました",
+    },
+  };
+  let texts = TEXTS[DEFAULT_SETTINGS.language]; // Language the menu is currently built in.
 
   function toggleSetting(name) {
     settings[name] = !settings[name];
@@ -652,7 +986,7 @@
       stack = [];
     }
     if (name === "sameClass" && convertSelections(settings.sameClass)) {
-      showStatus(settings.sameClass ? "Selections expanded to the whole class" : "Selections reduced to the clicked element");
+      showStatus(settings.sameClass ? texts.expanded : texts.reduced);
     }
     updateMenu();
     save();
@@ -695,7 +1029,7 @@
   }
 
   async function copySelectors() {
-    if (!selections.length) return showStatus("No selections to copy");
+    if (!selections.length) return showStatus(texts.nothingToCopy);
     const text = selections
       .map((c) =>
         c.mode === "class"
@@ -713,9 +1047,9 @@
       area.select();
       const ok = document.execCommand("copy");
       area.remove();
-      if (!ok) return showStatus("Unable to copy on this page");
+      if (!ok) return showStatus(texts.copyFailed);
     }
-    showStatus(`${selections.length} selector(s) copied`);
+    showStatus(texts.copied(selections.length));
   }
 
   // Capture the visible tab area, including highlights but not the menu.
@@ -736,7 +1070,7 @@
     menu.style.visibility = ui.toast.style.visibility = "";
     if (!response || !response.url) {
       console.warn("Pinlight: capture failed.", response && response.error);
-      return showStatus("Capture failed: click the extension icon again");
+      return showStatus(texts.captureFailed);
     }
     // Convert to a PNG file and download it.
     const binary = atob(response.url.split(",")[1]);
@@ -751,7 +1085,7 @@
     const link = h("a", { href: address, download: `pinlight_${timestamp}.png` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(address), 10000);
-    showStatus("Capture saved to Downloads");
+    showStatus(texts.captured);
   }
 
   // Tool icon: vector copy of icons/icon128.png (three stacked frames, back to front).
@@ -777,7 +1111,7 @@
     const b = h("button", { type: "button", class: "item " + cls, on: { click: action } },
       h("span", { class: "long", text: long }), h("span", { class: "short", text: short }));
     if (shortcut) b.append(h("kbd", { text: shortcut }));
-    b.title = long + (shortcut ? ` (key ${shortcut})` : "");
+    b.title = long + (shortcut ? " " + texts.key(shortcut) : "");
     return b;
   }
 
@@ -799,6 +1133,7 @@
   // Mutually exclusive options displayed as adjacent buttons.
   function segments(options, name) {
     const seg = h("div", { class: "seg", role: "group" });
+    seg.dataset.name = name;
     for (const [value, text] of Object.entries(options)) {
       const b = h("button", { type: "button", text: text, on: { click: () => setSetting(name, value) } });
       b.dataset.value = value;
@@ -808,39 +1143,43 @@
   }
 
   function buildMenu() {
+    texts = TEXTS[settings.language] || TEXTS[DEFAULT_SETTINGS.language];
     ui.badge = h("span", { class: "badge" });
     ui.icon = h("button", {
-      type: "button", class: "icon", title: "Open the Pinlight menu", "aria-label": "Open the Pinlight menu",
+      type: "button", class: "icon", title: texts.open, "aria-label": texts.open,
       on: { click: () => setSetting("collapsed", false) },
     }, pictogram(22), ui.badge);
 
     ui.count = h("span", { class: "count" });
     const head = h("div", { class: "head" }, pictogram(18), h("b", { class: "title", text: "Pinlight" }), ui.count);
 
-    ui.navigation = toggleRow("Normal page navigation", "Navigate", "N", "navigation");
-    ui.hidden = toggleRow("Hide selections", "Hide", "M", "hidden");
-    ui.sameClass = toggleRow("Same class", "Class", "G", "sameClass");
-    ui.navigation.title = "Normal page navigation: hover and selection clicks are not intercepted (N)";
-    ui.sameClass.title = "Highlight all elements with the same class, including existing selections; Shift-click to select one element (G)";
+    ui.navigation = toggleRow(texts.navigation, texts.navigationShort, "N", "navigation");
+    ui.hidden = toggleRow(texts.hidden, texts.hiddenShort, "M", "hidden");
+    ui.sameClass = toggleRow(texts.sameClass, texts.sameClassShort, "G", "sameClass");
+    ui.navigation.title = texts.navigationTip + " (N)";
+    ui.sameClass.title = texts.sameClassTip + " (G)";
 
-    ui.list = section("Selections", "List", "list", h("div", { class: "list" }));
+    ui.list = section(texts.list, texts.listShort, "list", h("div", { class: "list" }));
 
-    ui.last = row("Undo last selection", "Undo", "Z", undoLast, "action r-last");
-    ui.last.title = "Undo the last selection; when removing the final one, also disable Navigate, Hide, and Same class (Z)";
-    ui.all = row("Clear all", "Clear", "Shift+X", clearAll, "action r-all");
-    ui.all.title = "Remove all selections and disable Navigate, Hide, and Same class (Shift+X)";
-    ui.copy = row("Copy selectors", "Copy", "C", copySelectors, "action r-copy");
-    ui.capture = row("Screenshot", "Capture", "P", takeCapture, "action r-capture");
-    ui.capture.title = "PNG of the visible area with highlights and without this menu (P)";
+    ui.last = row(texts.undo, texts.undoShort, "Z", undoLast, "action r-last");
+    ui.last.title = texts.undoTip + " (Z)";
+    const clearKey = texts.shift + "+X";
+    ui.all = row(texts.clear, texts.clearShort, clearKey, clearAll, "action r-all");
+    ui.all.title = `${texts.clearTip} (${clearKey})`;
+    ui.copy = row(texts.copy, texts.copyShort, "C", copySelectors, "action r-copy");
+    ui.capture = row(texts.capture, texts.captureShort, "P", takeCapture, "action r-capture");
+    ui.capture.title = texts.captureTip + " (P)";
 
     // Settings: style, position, highlight display, and keyboard shortcut reference.
     ui.segTheme = segments(Object.fromEntries(THEME_ORDER.map((t) => [t, THEMES[t].name])), "theme");
-    ui.segPosition = segments(POSITIONS, "position");
+    ui.segPosition = segments(texts.positions, "position");
+    ui.segLanguage = segments(LANGUAGES, "language");
+    for (const b of ui.segLanguage.children) b.title = TEXTS[b.dataset.value].name;
     ui.content = h("select", {
       on: { change: () => { settings.content = ui.content.value; save(); } },
     },
-      h("option", { value: "class", text: "Class only" }),
-      h("option", { value: "full", text: "Tag + ID + class" }));
+      h("option", { value: "class", text: texts.labelClass }),
+      h("option", { value: "full", text: texts.labelFull }));
     ui.dimensions = h("input", {
       type: "checkbox",
       on: { change: () => { settings.dimensions = ui.dimensions.checked; save(); } },
@@ -863,32 +1202,33 @@
       h("label", { class: "field" }, h("span", { text: text }), ...controles);
     const help = h("div", { class: "help" });
     [
-      ["↑ / ↓", "target parent / return to child"],
-      ["Enter", "pin the targeted element"],
-      ["Shift+click", "all elements with the same class"],
-      ["L", "show / hide labels"],
-      ["S", "change style"],
-      ["Esc", "quit (selections are kept)"],
+      ["↑ / ↓", texts.helpArrows],
+      [texts.enter, texts.helpEnter],
+      [texts.shiftClick, texts.helpShiftClick],
+      ["L", texts.helpLabels],
+      ["S", texts.helpStyle],
+      ["Esc", texts.helpQuit],
     ].forEach(([shortcut, effect]) =>
       help.append(h("div", {}, h("kbd", { text: shortcut }), " " + effect)));
-    ui.settings = section("Settings", "Settings", "settings", h("div", { class: "settings" },
-      h("div", { class: "field" }, h("span", { text: "Style" }), ui.segTheme),
-      h("div", { class: "field" }, h("span", { text: "Position" }), ui.segPosition),
-      field("Label", ui.content),
-      field("Dimensions in pixels", ui.dimensions),
-      field("Show labels", ui.labels),
-      field("Outline thickness", ui.thickness, ui.thicknessValue),
-      field("Background opacity", ui.opacity, ui.opacityValue),
+    ui.settings = section(texts.settings, texts.settings, "settings", h("div", { class: "settings" },
+      h("div", { class: "field" }, h("span", { text: texts.style }), ui.segTheme),
+      h("div", { class: "field" }, h("span", { text: texts.position }), ui.segPosition),
+      h("div", { class: "field" }, h("span", { text: texts.language }), ui.segLanguage),
+      field(texts.label, ui.content),
+      field(texts.dimensions, ui.dimensions),
+      field(texts.labels, ui.labels),
+      field(texts.thickness, ui.thickness, ui.thicknessValue),
+      field(texts.opacity, ui.opacity, ui.opacityValue),
       help));
 
-    ui.quit = row("Quit", "✕", "Esc", disable, "quit");
+    ui.quit = row(texts.quit, "✕", "Esc", disable, "quit");
     ui.collapse = h("button", {
-      type: "button", class: "collapse", text: "–", title: "Collapse menu to icon", "aria-label": "Collapse menu to icon",
+      type: "button", class: "collapse", text: "–", title: texts.collapse, "aria-label": texts.collapse,
       on: { click: () => setSetting("collapsed", true) },
     });
 
     const sep = () => h("i", { class: "sep" });
-    menu = h("div", { class: "menu", role: "toolbar", "aria-label": "Pinlight element highlighter" },
+    menu = h("div", { class: "menu", role: "toolbar", "aria-label": texts.toolbar, lang: texts.lang, dir: texts.dir },
       ui.icon,
       h("div", { class: "body" },
         head,
@@ -905,32 +1245,47 @@
       const focused = root.activeElement;
       if (e.detail > 0 && focused && focused.tagName === "BUTTON") focused.blur();
     });
-    ui.toast = h("div", { class: "toast", role: "status" });
+    ui.toast = h("div", { class: "toast", role: "status", lang: texts.lang, dir: texts.dir });
     root.append(menu, ui.toast);
+  }
+
+  // Recreate the menu in the chosen language, keeping scroll position and focus.
+  function rebuildMenu() {
+    const scroll = menu.querySelector(".content").scrollTop;
+    const focused = Boolean(root.activeElement && root.activeElement.closest(".seg"));
+    menu.remove();
+    ui.toast.remove();
+    buildMenu();
+    // The sections must be open again before the scroll and focus can be restored.
+    queueMicrotask(() => {
+      if (!menu) return;
+      menu.querySelector(".content").scrollTop = scroll;
+      if (focused) ui.segLanguage.querySelector(".on").focus({ preventScroll: true });
+    });
   }
 
   function updateList() {
     const area = ui.list.content;
     area.replaceChildren();
     if (!selections.length) {
-      area.append(h("div", { class: "empty", text: "No elements selected." }));
+      area.append(h("div", { class: "empty", text: texts.empty }));
       return;
     }
     for (const c of selections) {
       const dot = h("span", { class: "dot" });
       dot.style.backgroundColor = colorOf(c.color);
       const name = h("button", {
-        type: "button", class: "name", text: selectionName(c), title: "Scroll to element",
+        type: "button", class: "name", text: selectionName(c), title: texts.scrollTo,
         on: {
           click: () => {
             const el = c.elements[0];
             if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
-            else showStatus("Element not found on the page");
+            else showStatus(texts.notFound);
           },
         },
       });
       const close = h("button", {
-        type: "button", class: "close", text: "×", "aria-label": "Remove this selection",
+        type: "button", class: "close", text: "×", "aria-label": texts.remove,
         on: { click: () => removeSelection(c) },
       });
       area.append(h("div", { class: "row" }, dot, name, close));
@@ -941,7 +1296,9 @@
   function updateMenu() {
     if (!menu) return;
     if (!THEMES[settings.theme]) settings.theme = DEFAULT_SETTINGS.theme;
-    if (!POSITIONS[settings.position]) settings.position = DEFAULT_SETTINGS.position;
+    if (!POSITIONS.includes(settings.position)) settings.position = DEFAULT_SETTINGS.position;
+    if (!LANGUAGES[settings.language]) settings.language = DEFAULT_SETTINGS.language;
+    if (texts !== TEXTS[settings.language]) rebuildMenu();
     if (appliedTheme !== settings.theme) {
       themeSheet.replaceSync(THEMES[settings.theme].css);
       appliedTheme = settings.theme;
@@ -964,14 +1321,14 @@
     // Keep "Clear all" available without selections if a mode is still active.
     ui.all.disabled = !selections.length && !settings.navigation && !settings.hidden && !settings.sameClass;
     ui.badge.textContent = selections.length ? String(selections.length) : "";
-    ui.count.textContent = `${selections.length} selection${selections.length === 1 ? "" : "s"}`;
+    ui.count.textContent = texts.count(selections.length);
     ui.list.counter.textContent = `(${selections.length})`;
     for (const name of ["list", "settings"]) {
       ui[name].root.classList.toggle("open", opened[name]);
       ui[name].content.hidden = !opened[name];
       ui[name].header.setAttribute("aria-expanded", String(opened[name]));
     }
-    for (const [seg, name] of [[ui.segTheme, "theme"], [ui.segPosition, "position"]]) {
+    for (const [seg, name] of [[ui.segTheme, "theme"], [ui.segPosition, "position"], [ui.segLanguage, "language"]]) {
       for (const b of seg.children) {
         b.classList.toggle("on", b.dataset.value === settings[name]);
         b.setAttribute("aria-pressed", String(b.dataset.value === settings[name]));
@@ -985,6 +1342,19 @@
     ui.opacity.value = settings.opacity;
     ui.opacityValue.textContent = settings.opacity + " %";
     updateList();
+    keepPanelsVisible();
+  }
+
+  // Bar panels are centered on their button: shift them if they would leave the window.
+  function keepPanelsVisible() {
+    for (const name of ["list", "settings"]) {
+      const panel = ui[name].content;
+      panel.style.marginLeft = "";
+      if (orientation !== "h" || !opened[name] || settings.collapsed) continue;
+      const r = panel.getBoundingClientRect();
+      const shift = Math.max(16 - r.left, Math.min(0, innerWidth - 16 - r.right));
+      if (shift) panel.style.marginLeft = shift + "px";
+    }
   }
 
   function afterChange() {
