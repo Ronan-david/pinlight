@@ -754,22 +754,21 @@
     showStatus("Capture saved to Downloads");
   }
 
-  // Tool icon: a dashed outline with a "+".
+  // Tool icon: vector copy of icons/icon128.png (three stacked frames, back to front).
   function pictogram(size) {
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
-    const attrs = {
-      viewBox: "0 0 24 24", width: size, height: size, fill: "none",
-      stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true",
-    };
+    const attrs = { viewBox: "0 0 128 128", width: size, height: size, "stroke-width": "10", "aria-hidden": "true" };
     for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
-    const frame = document.createElementNS(ns, "rect");
-    for (const [k, v] of Object.entries({ x: 4, y: 4, width: 16, height: 16, rx: 2.5, "stroke-dasharray": "3.2 3.2" })) {
-      frame.setAttribute(k, v);
+    for (const [x, y, stroke, fill] of [
+      [46, 10, "#4363d8", "#dfe5fb"],
+      [28, 38, "#3cb44b", "#dcf3df"],
+      [10, 66, "#e6194b", "#fbdbe2"],
+    ]) {
+      const frame = document.createElementNS(ns, "rect");
+      for (const [k, v] of Object.entries({ x, y, width: 72, height: 50, rx: 9, stroke, fill })) frame.setAttribute(k, v);
+      svg.append(frame);
     }
-    const plus = document.createElementNS(ns, "path");
-    plus.setAttribute("d", "M12 9v6M9 12h6");
-    svg.append(frame, plus);
     return svg;
   }
 
