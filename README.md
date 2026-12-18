@@ -86,6 +86,9 @@ Click the Pinlight icon in the toolbar to turn it on for the current tab. Click 
 | Record a video of the tab / stop and save it (MP4 or WebM, no sound, HTTPS pages) | <kbd>V</kbd> |
 | Change style | <kbd>S</kbd> |
 | Quit | <kbd>Esc</kbd> |
+| Focus the menu / return to the page | <kbd>F6</kbd> |
+
+Keyboard only: <kbd>Tab</kbd> to an element on the page to target it, then use <kbd>↑</kbd> / <kbd>↓</kbd> and <kbd>Enter</kbd>. In the menu, the arrow keys move between the buttons. Single-letter shortcuts can be turned off in Settings.
 
 ## Permissions
 

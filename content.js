@@ -34,6 +34,7 @@
     position: "bottom", // Menu position: "top", "bottom", "left", or "right".
     language: "en", // Menu language: a key of LANGUAGES.
     videoFormat: "mp4", // A key of VIDEO_TYPES.
+    shortcuts: true, // Single-letter keyboard shortcuts are active.
   };
 
   // -------------------------------------------------------------------- State
@@ -57,6 +58,8 @@
   let orientation = null; // "h" (top/bottom bar) or "v" (left/right panel).
   let opened = { list: false, settings: false }; // Expanded menu sections.
   const ui = {};
+  let roverIndex = 0; // Toolbar button that is the menu's single Tab stop.
+  let pageFocus = null; // Page element focused before F6 moved focus to the menu.
 
   let hoverBase = null; // Element actually under the pointer.
   let target = null; // Target element (may be an ancestor or descendant of hoverBase).
@@ -590,7 +593,7 @@
     .menu.collapsed .body, .menu:not(.collapsed) .icon { display: none; }
 
     button { all: unset; box-sizing: border-box; font: inherit; color: inherit; cursor: pointer; }
-    button:disabled { opacity: .4; cursor: default; }
+    button:disabled { opacity: .55; cursor: default; }
     .icon { position: relative; display: grid; place-items: center; width: 46px; height: 46px; }
     .badge {
       position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px;
@@ -622,7 +625,7 @@
     }
     button.name:hover { text-decoration: underline; }
     .seg { display: flex; flex-wrap: wrap; max-width: 100%; }
-    .empty { opacity: .6; padding: 3px 0; }
+    .empty { opacity: .75; padding: 3px 0; }
     select, input { font: inherit; }
     /* Sliders shrink instead of pushing their values onto a new line. */
     input[type="range"] { flex: 1 1 48px; min-width: 48px; max-width: 100px; width: auto; }
@@ -667,6 +670,25 @@
     }
     .menu[data-pos="bottom"] .sub { bottom: calc(100% + 14px); }
     .menu[data-pos="top"] .sub { top: calc(100% + 14px); }
+
+    /* Small buttons keep their look but get a pointer target of at least 24 x 24 px. */
+    .collapse, .close, .menu[data-o="h"] .quit { position: relative; }
+    .collapse::after, .close::after, .menu[data-o="h"] .quit::after {
+      content: ""; position: absolute; top: 50%; left: 50%; width: 100%; height: 100%;
+      min-width: 24px; min-height: 24px; transform: translate(-50%, -50%);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .menu *, .menu *::before, .menu *::after { transition: none !important; animation: none !important; }
+    }
+    /* High contrast: backgrounds are dropped, so draw edges and the active state explicitly. */
+    @media (forced-colors: active) {
+      .body, .sub, .toast, .icon { border: 1px solid CanvasText !important; }
+      .item.on, .seg .on, .open > .decl {
+        forced-color-adjust: none; background: Highlight !important; color: HighlightText !important;
+      }
+      button:focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; }
+      button:disabled { opacity: 1 !important; color: GrayText !important; }
+    }
   `;
 
   // Menu appearance: one set of rules per theme.
@@ -730,14 +752,14 @@
     .head { padding: 6px 10px 8px; }
     .menu[data-o="h"] .head { padding: 0 4px 0 8px; }
     .title { font-weight: 700; }
-    .count { margin-inline: auto 28px; font-size: 12px; opacity: .6; }
+    .count { margin-inline: auto 28px; font-size: 12px; opacity: .75; }
     .item { padding: 6px 10px; border-radius: 10px; }
     .menu[data-o="h"] .item { padding: 7px 10px; border-radius: 999px; }
     .item:hover:not(:disabled) { background: rgba(255, 255, 255, .55); }
     .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quit:hover { background: ${BLUE}; color: #fff; }
     .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { background: ${BLUE}; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 2px 8px rgba(0, 110, 255, .35); }
     button:focus-visible { outline: 2px solid rgba(10, 132, 255, .9); outline-offset: 1px; }
-    kbd { font: 500 11px/1.4 -apple-system, system-ui, sans-serif; opacity: .55; }
+    kbd { font: 500 11px/1.4 -apple-system, system-ui, sans-serif; opacity: .75; }
     .action:hover kbd, .quit:hover kbd { opacity: .85; }
     .sep { background: rgba(0, 0, 0, .1); }
     .sw { background: rgba(120, 120, 128, .32); }
@@ -749,7 +771,7 @@
     .collapse { width: 26px; height: 26px; border-radius: 50%; }
     .collapse:hover, .close:hover { background: rgba(0, 0, 0, .08); }
     .menu[data-o="h"] .sub { padding: 12px 14px; border-radius: 18px; ${GLASS} }
-    .close { padding: 0 7px; border-radius: 6px; opacity: .6; }
+    .close { padding: 0 7px; border-radius: 6px; opacity: .8; }
     .badge { background: #ff3b30; color: #fff; }
     .toast { padding: 8px 14px; border-radius: 999px; ${GLASS} }
     .help { border-top: 1px solid rgba(0, 0, 0, .1); }
@@ -778,7 +800,7 @@
     .menu[data-o="v"] .item:hover:not(:disabled) { box-shadow: inset 2px 0 0 #3fb950; }
     .menu[dir="rtl"][data-o="v"] .item:hover:not(:disabled) { box-shadow: inset -2px 0 0 #3fb950; }
     .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { color: #3fb950; background: rgba(63, 185, 80, .1); box-shadow: inset 0 2px 0 #3fb950; }
-    button:focus-visible { outline: 1px solid #58a6ff; outline-offset: -1px; }
+    button:focus-visible { outline: 2px solid #58a6ff; outline-offset: -2px; }
     kbd { font: inherit; font-size: 10px; color: #8b949e; }
     kbd::before { content: "["; }
     kbd::after { content: "]"; }
@@ -854,8 +876,8 @@
     .icon { border-radius: 50%; background: ${LUNA_GREEN}; border: 1px solid #1d5a1f; box-shadow: inset 0 2px 2px rgba(255, 255, 255, .5), 0 4px 12px rgba(0, 0, 0, .45); }
     .title { font: 700 13px "Trebuchet MS", Tahoma, sans-serif; text-shadow: 1px 1px #0f1089; }
     .count { margin-inline: auto 28px; color: #d6e4ff; }
-    button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
-    .item kbd { font: inherit; opacity: .6; }
+    button:focus-visible { outline: 2px dotted #000; outline-offset: -3px; }
+    .item kbd { font: inherit; opacity: .75; }
     /* Left or right: a window with a blue title bar. */
     .menu[data-o="v"] .body { padding-bottom: 4px; background: #ece9d8; border: 3px solid #0054e3; border-top: 0; border-radius: 8px 8px 0 0; box-shadow: 3px 4px 14px rgba(0, 0, 0, .5); }
     .menu[data-o="v"] .head { margin: 0 -3px 4px; padding: 6px 8px; border-radius: 8px 8px 0 0; background: ${LUNA_TITLE}; color: #fff; }
@@ -925,7 +947,7 @@
       position: absolute; top: 5px; inset-inline-end: 6px; width: 16px; height: 14px; background: #d4d0c8; color: #000;
       border: 1px solid; border-color: #fff #404040 #404040 #fff; font: 700 10px/1 Tahoma, sans-serif;
     }
-    button:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+    button:focus-visible { outline: 2px dotted #000; outline-offset: -3px; }
     .item { border: 1px solid transparent; }
     .item::before { content: ""; flex: none; width: 16px; height: 16px; background: var(--i) center / contain no-repeat; }
     .item:disabled::before { filter: grayscale(1); }
@@ -946,7 +968,7 @@
     .menu[data-o="h"] .sep { width: 2px; margin: 3px 4px; border-inline-start: 1px solid #808080; border-inline-end: 1px solid #fff; }
     .menu[data-o="h"] .sub { padding: 10px 12px; }
     .menu[data-o="v"] .sub { padding: 2px 10px 6px; }
-    .item kbd { font: inherit; opacity: .6; }
+    .item kbd { font: inherit; opacity: .75; }
     .sw { width: 13px; height: 13px; border-radius: 0; background: #fff; border: 1px solid; border-color: #808080 #fff #fff #808080; box-shadow: inset 1px 1px 0 #404040; }
     .sw::after { content: none; }
     .on > .sw::after { content: "✓"; top: 0; inset-inline-start: 1px; width: auto; height: auto; border-radius: 0; background: none; color: #000; font: 700 11px/1 sans-serif; }
@@ -968,7 +990,7 @@
     .menu, .toast { color: #00e000; font: 11px/1.4 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
     .icon { width: 42px; height: 42px; ${AMP_METAL} }
     .body { padding: 2px 5px 6px; ${AMP_METAL} }
-    button:focus-visible { outline: 1px solid #00e000; outline-offset: 1px; }
+    button:focus-visible { outline: 2px solid #00e000; outline-offset: 1px; }
     .title { font-size: 9px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #d5d7ea; }
     .item kbd { font: inherit; font-size: 10px; color: #8588a6; }
     .r-video .long::before, .r-video .short::before {
@@ -1054,8 +1076,8 @@
     .item:hover:not(:disabled) { background: rgba(232, 244, 255, .14); }
     .menu[data-o="v"] .action:hover:not(:disabled), .menu[data-o="v"] .quit:hover,
     .menu[data-o="h"] .item.on, .menu[data-o="h"] .open > .decl { background: #e8f4ff; color: #0c3f94; }
-    button:focus-visible { outline: 1px dashed #fff; outline-offset: 1px; }
-    .item kbd { font: inherit; opacity: .6; }
+    button:focus-visible { outline: 2px dashed #fff; outline-offset: 1px; }
+    .item kbd { font: inherit; opacity: .75; }
     .sep { background: rgba(207, 230, 255, .55); }
     .menu[data-o="h"] .sep { margin: 0 4px; }
     .sw { width: 14px; height: 14px; border-radius: 0; border: 1px solid #cfe6ff; }
@@ -1238,6 +1260,8 @@
       helpText: "show / hide text color and size",
       helpStyle: "change style",
       helpQuit: "quit (selections are kept)",
+      helpToolbar: "focus this menu / return to the page",
+      shortcuts: "Single-key shortcuts",
       expanded: "Selections expanded to the whole class",
       reduced: "Selections reduced to the clicked element",
       notFound: "Element not found on the page",
@@ -1295,6 +1319,8 @@
       helpText: "afficher / masquer la couleur et la taille du texte",
       helpStyle: "changer de style",
       helpQuit: "quitter (sélections conservées)",
+      helpToolbar: "aller au menu / revenir à la page",
+      shortcuts: "Raccourcis à une touche",
       expanded: "Sélections étendues à toute la classe",
       reduced: "Sélections ramenées à l’élément cliqué",
       notFound: "Élément introuvable dans la page",
@@ -1352,6 +1378,8 @@
       helpText: "mostrar / ocultar el color y el tamaño del texto",
       helpStyle: "cambiar de estilo",
       helpQuit: "salir (se conservan las selecciones)",
+      helpToolbar: "ir al menú / volver a la página",
+      shortcuts: "Atajos de una tecla",
       expanded: "Selecciones ampliadas a toda la clase",
       reduced: "Selecciones reducidas al elemento pulsado",
       notFound: "Elemento no encontrado en la página",
@@ -1409,6 +1437,8 @@
       helpText: "Textfarbe und -größe ein-/ausblenden",
       helpStyle: "Stil wechseln",
       helpQuit: "beenden (Auswahl bleibt erhalten)",
+      helpToolbar: "Menü fokussieren / zurück zur Seite",
+      shortcuts: "Ein-Tasten-Kürzel",
       expanded: "Auswahl auf die gesamte Klasse erweitert",
       reduced: "Auswahl auf das angeklickte Element reduziert",
       notFound: "Element auf der Seite nicht gefunden",
@@ -1466,6 +1496,8 @@
       helpText: "إظهار / إخفاء لون النص وحجمه",
       helpStyle: "تغيير النمط",
       helpQuit: "إنهاء (مع الاحتفاظ بالتحديدات)",
+      helpToolbar: "الانتقال إلى القائمة / العودة إلى الصفحة",
+      shortcuts: "اختصارات بمفتاح واحد",
       expanded: "تم توسيع التحديدات لتشمل الفئة بأكملها",
       reduced: "تم حصر التحديدات في العنصر الذي تم النقر عليه",
       notFound: "لم يتم العثور على العنصر في الصفحة",
@@ -1523,6 +1555,8 @@
       helpText: "显示 / 隐藏文字颜色和字号",
       helpStyle: "切换样式",
       helpQuit: "退出（保留选中项）",
+      helpToolbar: "聚焦菜单 / 返回页面",
+      shortcuts: "单键快捷键",
       expanded: "选中项已扩展到整个类",
       reduced: "选中项已恢复为所点击的元素",
       notFound: "在页面上找不到该元素",
@@ -1580,6 +1614,8 @@
       helpText: "文字の色とサイズの表示 / 非表示",
       helpStyle: "スタイルを変更",
       helpQuit: "終了（選択は保持されます）",
+      helpToolbar: "メニューへ移動 / ページに戻る",
+      shortcuts: "単一キーのショートカット",
       expanded: "選択をクラス全体に広げました",
       reduced: "選択をクリックした要素のみに戻しました",
       notFound: "ページ上に要素が見つかりません",
@@ -1864,12 +1900,14 @@
     const counter = h("span", { class: "nb" });
     header.append(counter, h("b", { class: "arrow", text: "›" }));
     content.classList.add("sub");
+    content.setAttribute("role", "group");
+    content.setAttribute("aria-label", long);
     return { root: h("div", { class: "disc" }, header, content), header, counter, content };
   }
 
   // Mutually exclusive options displayed as adjacent buttons.
   function segments(options, name) {
-    const seg = h("div", { class: "seg", role: "group" });
+    const seg = h("div", { class: "seg", role: "group", "aria-labelledby": "pl-" + name });
     seg.dataset.name = name;
     for (const [value, text] of Object.entries(options)) {
       const b = h("button", { type: "button", text: text, on: { click: () => setSetting(name, value) } });
@@ -1929,6 +1967,7 @@
       on: { change: () => { settings.labels = ui.labels.checked; save(); } },
     });
     ui.spacing = h("input", { type: "checkbox", on: { change: () => toggleSetting("spacing") } });
+    ui.shortcuts = h("input", { type: "checkbox", on: { change: () => toggleSetting("shortcuts") } });
     ui.textInfo = h("input", { type: "checkbox", on: { change: () => toggleSetting("textInfo") } });
     ui.thicknessValue = h("output");
     ui.thickness = h("input", {
@@ -1942,6 +1981,9 @@
     });
     const field = (text, ...controles) =>
       h("label", { class: "field" }, h("span", { text: text }), ...controles);
+    // The group of buttons is named by the text next to it.
+    const segField = (text, seg) =>
+      h("div", { class: "field" }, h("span", { text: text, id: "pl-" + seg.dataset.name }), seg);
     const help = h("div", { class: "help" });
     [
       ["↑ / ↓", texts.helpArrows],
@@ -1952,13 +1994,14 @@
       ["T", texts.helpText],
       ["S", texts.helpStyle],
       ["Esc", texts.helpQuit],
+      ["F6", texts.helpToolbar],
     ].forEach(([shortcut, effect]) =>
       help.append(h("div", {}, h("kbd", { text: shortcut }), " " + effect)));
     ui.settings = section(texts.settings, texts.settings, "settings", h("div", { class: "settings" },
-      h("div", { class: "field" }, h("span", { text: texts.style }), ui.segTheme),
-      h("div", { class: "field" }, h("span", { text: texts.position }), ui.segPosition),
-      h("div", { class: "field" }, h("span", { text: texts.language }), ui.segLanguage),
-      h("div", { class: "field" }, h("span", { text: texts.videoFormat }), ui.segVideo),
+      segField(texts.style, ui.segTheme),
+      segField(texts.position, ui.segPosition),
+      segField(texts.language, ui.segLanguage),
+      segField(texts.videoFormat, ui.segVideo),
       field(texts.label, ui.content),
       field(texts.dimensions, ui.dimensions),
       field(texts.spacing, ui.spacing),
@@ -1966,9 +2009,11 @@
       field(texts.labels, ui.labels),
       field(texts.thickness, ui.thickness, ui.thicknessValue),
       field(texts.opacity, ui.opacity, ui.opacityValue),
+      field(texts.shortcuts, ui.shortcuts),
       help));
 
     ui.quit = row(texts.quit, "✕", "Esc", disable, "quit");
+    ui.quit.setAttribute("aria-label", texts.quit); // The bar only shows "✕".
     ui.collapse = h("button", {
       type: "button", class: "collapse", text: "–", title: texts.collapse, "aria-label": texts.collapse,
       on: { click: () => setSetting("collapsed", true) },
@@ -1992,8 +2037,81 @@
       const focused = root.activeElement;
       if (e.detail > 0 && focused && focused.tagName === "BUTTON") focused.blur();
     });
+    // Toolbar pattern: the main buttons share one Tab stop and the arrow keys
+    // move between them. Panel contents keep their normal Tab order.
+    menu.addEventListener("focusin", (e) => {
+      const i = rovers().indexOf(e.target);
+      if (i >= 0 && i !== roverIndex) {
+        roverIndex = i;
+        updateRover();
+      }
+    });
+    menu.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const items = rovers();
+      const i = items.indexOf(root.activeElement);
+      if (i < 0) return;
+      const free = items.filter((b) => !b.disabled);
+      const forward = texts.dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+      const backward = texts.dir === "rtl" ? "ArrowRight" : "ArrowLeft";
+      let next;
+      if (e.key === forward || e.key === "ArrowDown") next = free[(free.indexOf(items[i]) + 1) % free.length];
+      else if (e.key === backward || e.key === "ArrowUp") next = free[(free.indexOf(items[i]) - 1 + free.length) % free.length];
+      else if (e.key === "Home") next = free[0];
+      else if (e.key === "End") next = free[free.length - 1];
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (next) next.focus();
+    });
     ui.toast = h("div", { class: "toast", role: "status", lang: texts.lang, dir: texts.dir });
     root.append(menu, ui.toast);
+  }
+
+  // Main toolbar buttons, in visual order.
+  function rovers() {
+    return [
+      ui.navigation, ui.hidden, ui.sameClass, ui.list.header,
+      ui.last, ui.all, ui.copy, ui.capture, ui.video, ui.settings.header, ui.quit, ui.collapse,
+    ];
+  }
+
+  // Only one toolbar button is reachable with Tab; it must not be a disabled one.
+  function updateRover() {
+    const items = rovers();
+    if (!items[roverIndex] || items[roverIndex].disabled) roverIndex = items.findIndex((b) => !b.disabled);
+    items.forEach((b, i) => { b.tabIndex = i === roverIndex ? 0 : -1; });
+    return items[roverIndex];
+  }
+
+  // Move keyboard focus off a control that an update has just hidden or disabled.
+  function restoreFocus() {
+    const focused = root.activeElement;
+    if (!focused) return;
+    let to = null;
+    if (settings.collapsed) {
+      if (focused !== ui.icon) to = ui.icon;
+    } else if (focused === ui.icon || focused.disabled) {
+      to = updateRover();
+    } else {
+      for (const name of ["list", "settings"]) {
+        if (!opened[name] && ui[name].content.contains(focused)) to = ui[name].header;
+      }
+    }
+    if (to) to.focus({ preventScroll: true });
+  }
+
+  // F6: move keyboard focus to the menu, or back to where it was on the page.
+  function toggleMenuFocus() {
+    const focused = root.activeElement;
+    if (focused) {
+      if (pageFocus && pageFocus.isConnected) pageFocus.focus();
+      else focused.blur();
+      pageFocus = null;
+      return;
+    }
+    pageFocus = document.activeElement;
+    (settings.collapsed ? ui.icon : updateRover()).focus();
   }
 
   // Recreate the menu in the chosen language, keeping scroll position and focus.
@@ -2013,9 +2131,15 @@
 
   function updateList() {
     const area = ui.list.content;
+    // The rows are rebuilt: remember which one had keyboard focus.
+    const focused = root.activeElement;
+    const keep = focused && area.contains(focused)
+      ? { index: [...area.children].indexOf(focused.parentNode), cls: focused.className }
+      : null;
     area.replaceChildren();
     if (!selections.length) {
       area.append(h("div", { class: "empty", text: texts.empty }));
+      if (keep) ui.list.header.focus({ preventScroll: true });
       return;
     }
     for (const c of selections) {
@@ -2026,16 +2150,22 @@
         on: {
           click: () => {
             const el = c.elements[0];
-            if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+            const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (el) el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
             else showStatus(texts.notFound);
           },
         },
       });
       const close = h("button", {
-        type: "button", class: "close", text: "×", "aria-label": texts.remove,
+        type: "button", class: "close", text: "×", title: texts.remove, "aria-label": texts.remove,
         on: { click: () => removeSelection(c) },
       });
       area.append(h("div", { class: "row" }, dot, name, close));
+    }
+    if (keep) {
+      // Same row, or the last one when the focused row was removed.
+      const line = area.children[Math.min(keep.index, area.children.length - 1)];
+      line.querySelector("." + keep.cls).focus({ preventScroll: true });
     }
   }
 
@@ -2085,13 +2215,18 @@
     ui.content.value = settings.content;
     ui.dimensions.checked = settings.dimensions;
     ui.spacing.checked = settings.spacing;
+    ui.shortcuts.checked = settings.shortcuts;
     ui.textInfo.checked = settings.textInfo;
     ui.labels.checked = settings.labels;
     ui.thickness.value = settings.thickness;
     ui.thicknessValue.textContent = settings.thickness + " px";
+    ui.thickness.setAttribute("aria-valuetext", settings.thickness + " px");
     ui.opacity.value = settings.opacity;
     ui.opacityValue.textContent = settings.opacity + " %";
+    ui.opacity.setAttribute("aria-valuetext", settings.opacity + " %");
     updateList();
+    updateRover();
+    restoreFocus();
     keepPanelsVisible();
   }
 
@@ -2130,6 +2265,16 @@
     }
   }
 
+  // Keyboard users have no pointer: the element reached with Tab becomes the
+  // target, so the arrow keys and Enter work from there.
+  function onFocus(e) {
+    const el = e.composedPath()[0];
+    if (settings.navigation || e.target === host || !isValidTarget(el) || el === document.body) return;
+    if (!el.matches(":focus-visible")) return;
+    hoverBase = target = el;
+    stack = [];
+  }
+
   function onPress(e) {
     // In selection mode, clicks must not focus page fields (which would disable
     // keyboard shortcuts) or select text.
@@ -2166,6 +2311,12 @@
     // belongs to that field; shortcuts remain active on regular buttons.
     const focused = e.target === host ? root.activeElement : null;
     const inMenu = Boolean(focused) && focused.tagName !== "BUTTON";
+    if (e.key === "F6" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      toggleMenuFocus();
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.key === "Escape") {
       if (inMenu) {
         closePanels();
@@ -2185,6 +2336,8 @@
     // Enter, Space, and arrow keys retain their normal behavior on menu buttons.
     if (focused && e.key.length !== 1) return;
     if (focused && e.key === " ") return;
+    // Letter shortcuts can be turned off; arrows and Enter are not characters.
+    if (!settings.shortcuts && e.key.length === 1) return;
 
     const selection = !settings.navigation && target;
     let handled = true;
@@ -2275,6 +2428,7 @@
     document.addEventListener("mouseout", onLeave, true);
     document.addEventListener("mousedown", onPress, true);
     document.addEventListener("click", onClick, true);
+    document.addEventListener("focusin", onFocus, true);
     document.addEventListener("keydown", onKey, true);
     animationId = requestAnimationFrame(loop);
     refreshId = setInterval(refresh, 1000);
@@ -2294,6 +2448,7 @@
     document.removeEventListener("mouseout", onLeave, true);
     document.removeEventListener("mousedown", onPress, true);
     document.removeEventListener("click", onClick, true);
+    document.removeEventListener("focusin", onFocus, true);
     document.removeEventListener("keydown", onKey, true);
     host.remove();
     host = root = frameArea = menu = hoverFrame = themeSheet = null;
@@ -2302,7 +2457,7 @@
     for (const key of Object.keys(ui)) delete ui[key];
     selections = [];
     colorIndex = 0;
-    hoverBase = target = null;
+    hoverBase = target = pageFocus = null;
     stack = [];
     reportState();
   }
