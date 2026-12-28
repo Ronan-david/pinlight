@@ -65,11 +65,12 @@ The panel is available in 7 languages. English is the default; switch at any tim
 
 ## Install
 
-<p align="center">
-  <a href="https://chromewebstore.google.com/detail/pinlight/lcmcekekgfninmomfjcbhagjmkfjjbhm">
-    <img src="https://img.shields.io/badge/Installer-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Install from Chrome Web Store">
-  </a>
-</p>
+**Recommended:** install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/pinlight/lcmcekekgfninmomfjcbhagjmkfjjbhm).
+
+**From source (for developers):**
+1. Download this repository (Code → Download ZIP) and unzip it, or clone it.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Click Load unpacked and select the extension folder.
 
 ## Use
 
