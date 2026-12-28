@@ -11,6 +11,12 @@
 </p>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/pinlight/lcmcekekgfninmomfjcbhagjmkfjjbhm">
+    <img src="https://img.shields.io/badge/Installer-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Instal from Chrome Web Store">
+  </a>
+</p>
+
+<p align="center">
   <img src="docs/pinlight-demo.gif" width="820" alt="Pinlight presentation: pinning elements in color, selecting a whole class, showing spacing, dimensions and text color, exporting selectors, then the 9 styles, 4 positions and 7 languages">
 </p>
 
@@ -59,9 +65,11 @@ The panel is available in 7 languages. English is the default; switch at any tim
 
 ## Install
 
-1. Download this repository (**Code → Download ZIP**) and unzip it, or clone it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select the extension folder.
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/pinlight/lcmcekekgfninmomfjcbhagjmkfjjbhm">
+    <img src="https://img.shields.io/badge/Installer-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Install from Chrome Web Store">
+  </a>
+</p>
 
 ## Use
 
