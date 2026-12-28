@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Pinlight – Inspecteur de classes CSS et de mise en page"
+  },
+  "extDescription": {
+    "message": "Surlignez les éléments HTML au survol, épinglez-les en couleur au clic et voyez leur classe, taille et espacements."
+  },
+  "actionTitle": {
+    "message": "Activer ou désactiver Pinlight"
+  }
+}

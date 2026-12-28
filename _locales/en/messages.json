@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Pinlight – CSS Class & Layout Inspector"
+  },
+  "extDescription": {
+    "message": "Highlight HTML elements on hover, pin them in color on click, and see their class, size and spacing."
+  },
+  "actionTitle": {
+    "message": "Turn Pinlight on or off"
+  }
+}

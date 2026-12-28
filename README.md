@@ -39,6 +39,24 @@
   </tr>
 </table>
 
+## When to use Pinlight
+
+Pinlight does not replace Chrome DevTools. It is the faster choice when you want to *see* how a page is built, not edit it.
+
+| You want to… | Use |
+|---|---|
+| Understand the structure of a page at a glance | **Pinlight** |
+| Compare several blocks and their classes at the same time | **Pinlight** |
+| Show a layout to a colleague with a screenshot or a short video | **Pinlight** |
+| Edit CSS, debug JavaScript, inspect network requests | DevTools |
+
+### What makes it different
+
+- **Several elements pinned at once.** Each one keeps its own color, so you can compare parts of a layout side by side instead of inspecting them one by one.
+- **Class names on the page.** Every outline carries its class as a label. No panel to open, no tree to expand.
+- **Fully keyboard-driven.** Every action has a single-key shortcut, and you can target, navigate and pin elements without a mouse.
+- **Nothing leaves your browser.** Pinlight runs only on the tab where you click its icon, stores your settings locally, and sends no data anywhere.
+
 ## Nine styles, four positions
 
 <p align="center">

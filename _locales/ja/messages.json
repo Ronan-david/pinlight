@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Pinlight – CSSクラス＆レイアウト インスペクター"
+  },
+  "extDescription": {
+    "message": "ホバーでHTML要素をハイライトし、クリックで色分けして固定。クラス名・サイズ・余白を表示します。"
+  },
+  "actionTitle": {
+    "message": "Pinlight のオン／オフ"
+  }
+}

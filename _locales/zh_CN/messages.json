@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Pinlight – CSS 类名与布局检查器"
+  },
+  "extDescription": {
+    "message": "悬停高亮 HTML 元素，点击以不同颜色固定，并显示其类名、尺寸和间距。"
+  },
+  "actionTitle": {
+    "message": "开启或关闭 Pinlight"
+  }
+}

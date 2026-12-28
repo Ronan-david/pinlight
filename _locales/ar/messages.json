@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Pinlight – فاحص أصناف CSS والتخطيط"
+  },
+  "extDescription": {
+    "message": "ميّز عناصر HTML عند المرور عليها، وثبّتها بالألوان بنقرة، واعرض الصنف والحجم والمسافات."
+  },
+  "actionTitle": {
+    "message": "تشغيل أو إيقاف Pinlight"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Pinlight – Inspektor für CSS-Klassen und Layout"
+  },
+  "extDescription": {
+    "message": "HTML-Elemente beim Überfahren hervorheben, per Klick farbig anpinnen und Klasse, Größe und Abstände sehen."
+  },
+  "actionTitle": {
+    "message": "Pinlight ein- oder ausschalten"
+  }
+}
